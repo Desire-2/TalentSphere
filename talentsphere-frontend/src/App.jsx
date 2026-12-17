@@ -20,6 +20,15 @@ import CareerNotifications from './pages/career/Notifications';
 import CareerSettings from './pages/career/Settings';
 import MatchingCriteria from './pages/career/MatchingCriteria';
 import Dashboard from './pages/Dashboard';
+// Career Studio screens (parallel branch). Kept as direct imports to match the
+// rest of this router; they are small and share the career shell.
+import CareerStudio from './pages/jobseeker/CareerStudio';
+import CareerStudioDashboard from './components/career-studio/Dashboard';
+import CareerStudioCreate from './components/career-studio/CreateFlow';
+import CareerStudioDocuments from './components/career-studio/DocumentsLibrary';
+import CareerStudioTemplates from './components/career-studio/TemplatesGallery';
+import CareerStudioPlan from './components/career-studio/PlanUsage';
+import CareerStudioDocument from './components/career-studio/DocumentEditor';
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
 import ForgotPassword from './pages/auth/ForgotPassword';
@@ -183,6 +192,18 @@ function App() {
             <Route path="notifications" element={<CareerNotifications />} />
             <Route path="settings" element={<CareerSettings />} />
             <Route path="matching" element={<MatchingCriteria />} />
+
+            {/* Career Studio (CV and cover-letter workspace). It arrived on a
+                parallel branch and keeps its own nested layout, so it hangs
+                under the career shell beside the agent workspace above. */}
+            <Route path="career-agent" element={<CareerStudio />}>
+              <Route index element={<CareerStudioDashboard />} />
+              <Route path="new" element={<CareerStudioCreate />} />
+              <Route path="documents" element={<CareerStudioDocuments />} />
+              <Route path="templates" element={<CareerStudioTemplates />} />
+              <Route path="plan" element={<CareerStudioPlan />} />
+              <Route path="document/:documentId" element={<CareerStudioDocument />} />
+            </Route>
           </Route>
 
           {/* Employer Routes with CareerLayout (new Atlas layout) */}

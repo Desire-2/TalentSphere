@@ -34,7 +34,6 @@ import {
   ArrowLeft,
   Calendar,
   Star,
-  Shield,
   Camera,
   Sparkles,
   Zap,
@@ -139,7 +138,7 @@ const Register = () => {
   const [profilePicture, setProfilePicture] = useState(null);
   const [profilePictureUrl, setProfilePictureUrl] = useState('');
   const [agreedToMarketing, setAgreedToMarketing] = useState(false);
-  const [isAnimating, setIsAnimating] = useState(false);
+  const [isAnimating] = useState(false);
   const [focusedField, setFocusedField] = useState(null);
   const [hoveredRole, setHoveredRole] = useState(null);
   const [passwordStrength, setPasswordStrength] = useState(0);
@@ -243,10 +242,7 @@ const Register = () => {
   });
 
   const selectedRole = watch('role');
-  const watchedEmail = watch('email');
   const watchedPassword = watch('password');
-  const watchedFirstName = watch('first_name');
-  const watchedLastName = watch('last_name');
   
   // Update resolver when role changes
   useEffect(() => {
@@ -324,15 +320,6 @@ const Register = () => {
     });
     return () => subscription.unsubscribe();
   }, [watch]);
-
-  // Smooth animations
-  const handleStepTransition = (newStep) => {
-    setIsAnimating(true);
-    setTimeout(() => {
-      setCurrentStep(newStep);
-      setIsAnimating(false);
-    }, 150);
-  };
 
   // Enhanced field focus handling
   const handleFieldFocus = (fieldName) => {

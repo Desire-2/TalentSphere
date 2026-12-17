@@ -18,7 +18,6 @@ import {
   Loader2,
   ShieldCheck
 } from 'lucide-react';
-import { useAuthStore } from '../../stores/authStore';
 import apiService from '../../services/api';
 
 const EmployerOnboardingHelper = ({ onComplete }) => {
@@ -27,8 +26,6 @@ const EmployerOnboardingHelper = ({ onComplete }) => {
   const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
   const [currentStep, setCurrentStep] = useState(0);
-  const { user } = useAuthStore();
-
   useEffect(() => {
     loadOnboardingGuide();
   }, []);
@@ -167,7 +164,7 @@ const EmployerOnboardingHelper = ({ onComplete }) => {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Briefcase className="w-6 h-6 text-blue-600" />
-            Welcome to TalentSphere!
+            Welcome to AfriTech Opportunities!
           </CardTitle>
           <CardDescription>
             Complete setup and reach at least {unlockThreshold}% company profile completion to unlock normal employer activities.

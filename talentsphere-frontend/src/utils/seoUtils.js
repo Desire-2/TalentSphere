@@ -2,58 +2,100 @@ import React from 'react';
 
 // SEO utility functions for generating structured data
 
+const EMPLOYMENT_TYPE_MAP = {
+  'full-time': 'FULL_TIME',
+  'part-time': 'PART_TIME',
+  'contract': 'CONTRACT',
+  'internship': 'INTERN',
+  'freelance': 'FULL_TIME',
+  temporary: 'TEMPORARY',
+};
+
 export const generateJobPostingStructuredData = (job) => {
   const siteUrl = window.location.origin;
-  
-  return {
+  const salary = job.salary || {};
+  const location = job.location || {};
+  const skills = Array.isArray(job.required_skills)
+    ? job.required_skills
+    : (() => {
+        try {
+          return JSON.parse(job.required_skills || '[]');
+        } catch {
+          return [];
+        }
+      })();
+
+  const posting = {
     "@context": "https://schema.org",
     "@type": "JobPosting",
     "title": job.title,
-    "description": job.description,
+    "description": job.description || job.summary || '',
     "identifier": {
       "@type": "PropertyValue",
-      "name": "TalentSphere Job ID",
-      "value": job.id
+      "name": "AfriTech Opportunities Job ID",
+      "value": String(job.id)
     },
-    "datePosted": job.created_at,
-    "validThrough": job.application_deadline || null,
-    "employmentType": job.employment_type || "FULL_TIME",
+    "datePosted": job.published_at || job.created_at,
+    "employmentType": EMPLOYMENT_TYPE_MAP[job.employment_type] || 'FULL_TIME',
     "hiringOrganization": {
       "@type": "Organization",
-      "name": job.company_name || "TalentSphere Partner",
-      "sameAs": job.company_website || `${siteUrl}/companies/${job.company_id}`,
-      "logo": job.company_logo || `${siteUrl}/default-company-logo.png`
+      "name": job.company?.name || job.external_company_name || "AfriTech Opportunities Partner",
+      "sameAs": job.company?.website || job.company?.slug
+        ? `${siteUrl}/companies/${job.company?.id || job.company_id}`
+        : siteUrl,
+      ...(job.company?.logo_url && { logo: job.company.logo_url })
     },
-    "jobLocation": {
-      "@type": "Place",
-      "address": {
-        "@type": "PostalAddress",
-        "streetAddress": job.location || "Remote",
-        "addressLocality": job.city || "",
-        "addressRegion": job.state || "",
-        "addressCountry": job.country || "US"
-      }
-    },
-    "baseSalary": job.salary_range ? {
-      "@type": "MonetaryAmount",
-      "currency": "USD",
-      "value": {
-        "@type": "QuantitativeValue",
-        "value": job.salary_range,
-        "unitText": "YEAR"
-      }
-    } : null,
-    "workHours": job.work_hours || "40 hours per week",
-    "qualifications": job.requirements || "",
-    "skills": job.skills || "",
-    "industry": job.industry || "",
-    "jobBenefits": job.benefits || "",
+    "jobLocation": location.is_remote
+      ? {
+          "@type": "Place",
+          address: { "@type": "PostalAddress", addressCountry: location.country || 'RW' }
+        }
+      : {
+          "@type": "Place",
+          address: {
+            "@type": "PostalAddress",
+            addressLocality: location.city || '',
+            addressRegion: location.state || '',
+            addressCountry: location.country || 'RW'
+          }
+        },
     "url": `${siteUrl}/jobs/${job.id}`,
     "applicationContact": {
       "@type": "ContactPoint",
-      "email": job.contact_email || "apply@talentsphere.com"
+      "email": job.application_email || "support@afritechbridge.online"
     }
   };
+
+  if (location.is_remote) {
+    posting.applicantLocationRequirements = {
+      "@type": "Country",
+      name: location.country || 'RW'
+    };
+  }
+
+  if (job.application_deadline) {
+    posting.validThrough = job.application_deadline;
+  }
+
+  if (salary.show_salary !== false && (salary.min || salary.max)) {
+    posting.baseSalary = {
+      "@type": "MonetaryAmount",
+      currency: salary.currency || 'RWF',
+      value: {
+        "@type": "QuantitativeValue",
+        ...(salary.min && { minValue: salary.min }),
+        ...(salary.max && { maxValue: salary.max }),
+        unitText: (salary.period || 'monthly').toUpperCase()
+      }
+    };
+  }
+
+  if (skills.length) {
+    posting.skills = skills.join(', ');
+    posting.qualifications = skills.join(', ');
+  }
+
+  return posting;
 };
 
 export const generateScholarshipStructuredData = (scholarship) => {
@@ -70,7 +112,7 @@ export const generateScholarshipStructuredData = (scholarship) => {
     "competencyRequired": scholarship.eligibility_requirements || "",
     "availableAt": {
       "@type": "EducationalOrganization",
-      "name": scholarship.university_name || scholarship.external_organization_name || "TalentSphere Partner",
+      "name": scholarship.university_name || scholarship.external_organization_name || "AfriTech Opportunities Partner",
       "url": scholarship.external_organization_website || siteUrl
     },
     "offers": {
@@ -135,13 +177,13 @@ export const generateWebsiteStructuredData = () => {
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    "name": "TalentSphere",
-    "alternateName": "TalentSphere Jobs",
+    "name": "AfriTech Opportunities",
+    "alternateName": "AfriTech Opportunities Jobs",
     "url": siteUrl,
     "description": "Connect Talent with Opportunities - Leading job search and recruitment platform",
     "publisher": {
       "@type": "Organization",
-      "name": "TalentSphere",
+      "name": "AfriTech Opportunities",
       "logo": `${siteUrl}/logo-512.png`
     },
     "potentialAction": [
@@ -168,11 +210,11 @@ export const generateArticleStructuredData = (article) => {
     "image": article.image ? `${siteUrl}${article.image}` : `${siteUrl}/og-image.jpg`,
     "author": {
       "@type": "Organization",
-      "name": "TalentSphere"
+      "name": "AfriTech Opportunities"
     },
     "publisher": {
       "@type": "Organization",
-      "name": "TalentSphere",
+      "name": "AfriTech Opportunities",
       "logo": {
         "@type": "ImageObject",
         "url": `${siteUrl}/logo-512.png`
@@ -189,7 +231,7 @@ export const generateArticleStructuredData = (article) => {
 
 // SEO optimization utilities
 export const generateMetaTitle = (pageTitle, includesSiteName = true) => {
-  const siteName = "TalentSphere";
+  const siteName = "AfriTech Opportunities";
   return includesSiteName ? `${pageTitle} | ${siteName}` : pageTitle;
 };
 
@@ -209,7 +251,7 @@ export const generateJobSEODescription = (job) => {
   const salary = job.salary_range ? `Salary: ${job.salary_range}. ` : "";
   const type = job.employment_type ? `Type: ${job.employment_type}. ` : "";
   
-  const fullDesc = baseDesc + location + salary + type + "Apply now on TalentSphere.";
+  const fullDesc = baseDesc + location + salary + type + "Apply now on AfriTech Opportunities.";
   return truncateDescription(fullDesc);
 };
 
@@ -225,7 +267,7 @@ export const generateScholarshipSEODescription = (scholarship) => {
     ? ` Deadline: ${new Date(scholarship.application_deadline).toLocaleDateString()}.`
     : '';
   
-  const fullDesc = `Apply for the ${amount}${scholarship.title} scholarship from ${org}.${deadline} Find more scholarships on TalentSphere.`;
+  const fullDesc = `Apply for the ${amount}${scholarship.title} scholarship from ${org}.${deadline} Find more scholarships on AfriTech Opportunities.`;
   return truncateDescription(fullDesc);
 };
 

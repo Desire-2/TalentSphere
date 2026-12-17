@@ -9,7 +9,6 @@ import {
   XCircle,
   MoreHorizontal,
   ExternalLink,
-  MessageSquare,
   Calendar,
   CheckCircle,
   ChevronLeft,
@@ -25,6 +24,7 @@ import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Input } from '../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import { Textarea } from '../ui/textarea';
 import { Checkbox } from '../ui/checkbox';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { 
@@ -37,6 +37,7 @@ import {
 } from '../ui/dropdown-menu';
 import { formatDate, getStatusColor } from '../../utils/employer/dashboardUtils';
 import { useApplicationManagement } from '../../hooks/useApplicationManagement';
+import ApplicationResumeLink from '../applications/ApplicationResumeLink';
 
 const ApplicationManagement = () => {
   const {
@@ -63,8 +64,6 @@ const ApplicationManagement = () => {
     handleBulkAction,
     handleScheduleInterview,
     handleExport,
-    handleSendMessage,
-    handleReviewApplication,
     handleRefresh,
     setError
   } = useApplicationManagement();
@@ -72,6 +71,12 @@ const ApplicationManagement = () => {
   // Local state for UI
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [selectedApplicationForInterview, setSelectedApplicationForInterview] = useState(null);
+  const [interviewForm, setInterviewForm] = useState({
+    interview_datetime: '',
+    interview_type: 'video',
+    interview_location: '',
+    interview_notes: '',
+  });
 
   // Handle interview scheduling
   const handleScheduleInterviewClick = (applicationId) => {
@@ -80,10 +85,31 @@ const ApplicationManagement = () => {
   };
 
   const handleScheduleInterviewSubmit = async (interviewData) => {
-    if (selectedApplicationForInterview) {
-      await handleScheduleInterview(selectedApplicationForInterview, interviewData);
+    if (!selectedApplicationForInterview) return;
+    if (!interviewData.interview_datetime) {
+      setError('Select a date and time for the interview.');
+      return;
+    }
+    if (new Date(interviewData.interview_datetime).getTime() <= Date.now()) {
+      setError('Interview date and time must be in the future.');
+      return;
+    }
+
+    const scheduled = await handleScheduleInterview(selectedApplicationForInterview, {
+      ...interviewData,
+      interview_datetime: new Date(interviewData.interview_datetime).toISOString(),
+      interview_location: interviewData.interview_location.trim() || null,
+      interview_notes: interviewData.interview_notes.trim() || null,
+    });
+    if (scheduled) {
       setShowScheduleModal(false);
       setSelectedApplicationForInterview(null);
+      setInterviewForm({
+        interview_datetime: '',
+        interview_type: 'video',
+        interview_location: '',
+        interview_notes: '',
+      });
     }
   };
 
@@ -429,19 +455,11 @@ const ApplicationManagement = () => {
                   <div className="flex items-center gap-2">
                     {application.resume_url && (
                       <Button variant="ghost" size="sm" asChild>
-                        <a href={application.resume_url} target="_blank" rel="noopener noreferrer">
+                        <ApplicationResumeLink application={application} mode="download" fallbackLabel="Download applicant resume">
                           <ExternalLink className="w-4 h-4" />
-                        </a>
+                        </ApplicationResumeLink>
                       </Button>
                     )}
-                    <Button 
-                      variant="ghost" 
-                      size="sm"
-                      onClick={() => handleSendMessage(application.id)}
-                    >
-                      <MessageSquare className="w-4 h-4" />
-                    </Button>
-                    
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="sm" disabled={loading.action}>
@@ -487,11 +505,6 @@ const ApplicationManagement = () => {
                         >
                           <XCircle className="w-4 h-4 mr-2" />
                           Reject
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={() => handleReviewApplication(application.id)}>
-                          <ExternalLink className="w-4 h-4 mr-2" />
-                          View Details
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -556,58 +569,120 @@ const ApplicationManagement = () => {
       )}
 
       {showScheduleModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
-            <h3 className="text-lg font-semibold text-gray-900">Schedule interview</h3>
-            <p className="mt-1 text-sm text-gray-500">Send an interview schedule for the selected application.</p>
-            <form
-              className="mt-5 space-y-4"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const form = new FormData(e.currentTarget);
-                const date = form.get('date');
-                const time = form.get('time');
-                try {
-                  await handleScheduleInterviewSubmit({
-                    interview_date: date,
-                    interview_time: time,
-                    interview_datetime: date && time ? `${date}T${time}` : null,
-                    interview_type: form.get('type') || 'Video call',
-                    meeting_link: form.get('meeting_link') || '',
-                    location: form.get('location') || '',
-                    notes: form.get('notes') || ''
-                  });
-                } catch {
-                  // error shown by hook
-                }
-              }}
-            >
-              <div className="grid grid-cols-2 gap-3">
-                <label className="text-sm text-gray-700">Date
-                  <input name="date" type="date" required className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setShowScheduleModal(false);
+          }}
+        >
+          <div
+            className="w-full max-w-lg rounded-lg bg-white p-6 shadow-xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="schedule-interview-title"
+          >
+            <div className="mb-5 flex items-center justify-between">
+              <h3 id="schedule-interview-title" className="text-lg font-semibold">
+                Schedule interview
+              </h3>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowScheduleModal(false)}
+                aria-label="Close interview scheduling"
+              >
+                <XCircle className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <label htmlFor="interview-datetime" className="text-sm font-medium">
+                  Date and time
                 </label>
-                <label className="text-sm text-gray-700">Time
-                  <input name="time" type="time" required className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+                <Input
+                  id="interview-datetime"
+                  type="datetime-local"
+                  value={interviewForm.interview_datetime}
+                  onChange={(event) =>
+                    setInterviewForm((previous) => ({
+                      ...previous,
+                      interview_datetime: event.target.value,
+                    }))
+                  }
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="interview-type" className="text-sm font-medium">
+                  Interview type
                 </label>
+                <Select
+                  value={interviewForm.interview_type}
+                  onValueChange={(value) =>
+                    setInterviewForm((previous) => ({ ...previous, interview_type: value }))
+                  }
+                >
+                  <SelectTrigger id="interview-type">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="video">Video call</SelectItem>
+                    <SelectItem value="phone">Phone call</SelectItem>
+                    <SelectItem value="in-person">In person</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
-              <label className="block text-sm text-gray-700">Interview type
-                <select name="type" className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm">
-                  <option>Video call</option>
-                  <option>Phone call</option>
-                  <option>In person</option>
-                </select>
-              </label>
-              <label className="block text-sm text-gray-700">Meeting link (optional)
-                <input name="meeting_link" type="url" placeholder="https://..." className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
-              </label>
-              <label className="block text-sm text-gray-700">Location / notes (optional)
-                <textarea name="notes" rows={3} className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" placeholder="Any instructions for the candidate" />
-              </label>
-              <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" onClick={() => setShowScheduleModal(false)} variant="outline">Cancel</Button>
-                <Button type="submit">Schedule interview</Button>
+
+              <div className="space-y-2">
+                <label htmlFor="interview-location" className="text-sm font-medium">
+                  Location or meeting link
+                </label>
+                <Input
+                  id="interview-location"
+                  value={interviewForm.interview_location}
+                  onChange={(event) =>
+                    setInterviewForm((previous) => ({
+                      ...previous,
+                      interview_location: event.target.value,
+                    }))
+                  }
+                  placeholder="https://meet.example.com/… or office address"
+                />
               </div>
-            </form>
+
+              <div className="space-y-2">
+                <label htmlFor="interview-notes" className="text-sm font-medium">
+                  Notes for the candidate
+                </label>
+                <Textarea
+                  id="interview-notes"
+                  rows={4}
+                  value={interviewForm.interview_notes}
+                  onChange={(event) =>
+                    setInterviewForm((previous) => ({
+                      ...previous,
+                      interview_notes: event.target.value,
+                    }))
+                  }
+                  placeholder="Agenda, preparation instructions, or accessibility needs"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setShowScheduleModal(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  onClick={() => handleScheduleInterviewSubmit(interviewForm)}
+                  disabled={loading.action || !interviewForm.interview_datetime}
+                >
+                  {loading.action && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Schedule interview
+                </Button>
+              </div>
+            </div>
           </div>
         </div>
       )}

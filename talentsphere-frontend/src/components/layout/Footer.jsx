@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Mail, Phone, MapPin, ArrowUpRight } from 'lucide-react';
+import { openCookieConsent } from '../../utils/consent';
 
 const LINK = 'text-[13.5px] text-[#5D6370] no-underline transition-colors hover:text-[#101319]';
 const HEADING = 'text-[11px] font-semibold uppercase tracking-[0.16em] text-[#101319]';
@@ -91,6 +92,9 @@ const Footer = () => {
             <Link to="/privacy" className={LINK}>Privacy policy</Link>
             <Link to="/terms" className={LINK}>Terms of service</Link>
             <Link to="/cookies" className={LINK}>Cookie policy</Link>
+            <button type="button" className={`${LINK} text-left`} onClick={openCookieConsent}>
+              Cookie preferences
+            </button>
           </div>
         </div>
       </div>

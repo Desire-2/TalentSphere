@@ -59,6 +59,7 @@ Thumbs.db
 
 # Database
 *.db
+*.db-journal
 *.sqlite
 *.sqlite3
 
@@ -105,9 +106,9 @@ coverage/
 # yarn.lock
 # Uncomment the next line if you want to ignore pnpm-lock.yaml
 # pnpm-lock.yaml
-
 # runtime artifacts
 backend/instance/
 
-# browser QA output (snapshots, console logs, recordings)
+# browser QA output (snapshots, console logs, recordings). Playwright CLI
+# output can contain credentials, so it never belongs in the repository.
 .playwright-cli/

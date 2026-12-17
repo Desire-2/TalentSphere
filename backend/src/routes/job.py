@@ -11,6 +11,7 @@ from src.models.company import Company
 from src.routes.auth import token_required, role_required
 from src.utils.cache import cached, get_cached_featured_jobs, get_cached_job_categories, invalidate_job_caches
 from src.utils.db_utils import db_transaction, safe_db_operation
+from src.utils.html_sanitize import sanitize_html
 from src.services.job_notification_service import job_notification_service
 from src.services.opportunity_service import record_audit
 
@@ -98,6 +99,35 @@ def generate_job_slug(title, company_name):
     slug = re.sub(r'[^a-zA-Z0-9\s-]', '', combined.lower())
     slug = re.sub(r'\s+', '-', slug)
     return slug.strip('-')
+
+
+# Free tier: active (published) jobs allowed per employer account.
+FREE_JOB_QUOTA = 3
+CLIENT_CREATABLE_STATUSES = ('draft', 'published')
+CLIENT_UPDATABLE_STATUSES = ('draft', 'published', 'paused', 'closed')
+
+
+def _active_job_count(user_id):
+    return Job.query.filter_by(posted_by=user_id, status='published', is_active=True).count()
+
+
+def _enforce_job_quota(user):
+    """Return an error response tuple when the free-tier quota is used up."""
+    if user.role != 'employer':
+        return None
+    active = _active_job_count(user.id)
+    if active >= FREE_JOB_QUOTA:
+        return jsonify({
+            'error': (
+                f'Your plan allows {FREE_JOB_QUOTA} active job postings. '
+                'Close or archive an active job, or upgrade to post more.'
+            ),
+            'code': 'JOB_QUOTA_EXCEEDED',
+            'quota': FREE_JOB_QUOTA,
+            'active_jobs': active,
+            'upgrade_url': '/employer/ads/billing/credits',
+        }), 403
+    return None
 
 @job_bp.route('/job-categories', methods=['GET'])
 def get_job_categories():
@@ -422,6 +452,7 @@ def get_job(job_id):
         # Increment view count
         job.view_count += 1
         db.session.commit()
+        invalidate_job_caches()
         
         # Get detailed job information
         job_data = job.to_dict(include_details=True, include_stats=True)
@@ -442,6 +473,18 @@ def create_job(current_user):
     """Create a new job posting with comprehensive validation"""
     try:
         data = request.get_json()
+        
+        # Server-side status whitelist: clients may only create drafts or
+        # published jobs (publishing is quota-checked below).
+        requested_status = str(data.get('status') or 'draft').strip().lower()
+        if requested_status not in CLIENT_CREATABLE_STATUSES:
+            return jsonify({'error': 'status must be "draft" or "published"'}), 400
+        data['status'] = requested_status
+
+        # Free-tier quota: max active jobs per employer
+        quota_error = _enforce_job_quota(current_user)
+        if quota_error:
+            return quota_error
         
         # Validate required fields
         required_fields = ['title', 'description', 'employment_type', 'experience_level', 'location_type']
@@ -689,8 +732,8 @@ def create_job(current_user):
             posted_by=current_user.id,
             title=data['title'].strip(),
             slug=slug,
-            description=data['description'].strip(),
-            summary=data.get('summary', '').strip() if data.get('summary') else None,
+            description=sanitize_html(data['description'].strip()),
+            summary=sanitize_html(data.get('summary', '').strip()) if data.get('summary') else None,
             employment_type=data['employment_type'],
             experience_level=data['experience_level'],
             education_requirement=data.get('education_requirement', '').strip() if data.get('education_requirement') else None,
@@ -751,6 +794,7 @@ def create_job(current_user):
         
         # Commit the transaction first (handled by decorator)
         db.session.commit()
+        invalidate_job_caches()
         
         # Send notifications if job is published
         if job.status == 'published':
@@ -822,16 +866,26 @@ def update_job(current_user, job_id):
                 # Strip strings to avoid empty whitespace
                 if isinstance(value, str):
                     value = value.strip() if value else None
+                # Rich text fields are sanitized on write to block stored XSS
+                if field in ('description', 'summary', 'application_instructions'):
+                    value = sanitize_html(value)
                 setattr(job, field, value)
         
         # Handle location type changes
         if 'location_type' in data:
             job.is_remote = data['location_type'] == 'remote'
         
-        # Handle status change
+        # Handle status change (whitelisted; publishing enforces the quota)
         old_status = job.status
         if 'status' in data:
-            job.status = data['status']
+            new_status = str(data['status']).strip().lower()
+            if current_user.role not in ('admin', 'external_admin') and new_status not in CLIENT_UPDATABLE_STATUSES:
+                return jsonify({'error': 'Invalid status value'}), 400
+            if old_status != 'published' and new_status == 'published' and current_user.role == 'employer':
+                quota_error = _enforce_job_quota(current_user)
+                if quota_error:
+                    return quota_error
+            job.status = new_status
             
             # Set published_at when publishing
             if old_status != 'published' and job.status == 'published':
@@ -871,6 +925,7 @@ def update_job(current_user, job_id):
         
         job.updated_at = datetime.utcnow()
         db.session.commit()
+        invalidate_job_caches()
         
         # Send notifications if job was just published
         if old_status != 'published' and job.status == 'published':
@@ -889,6 +944,71 @@ def update_job(current_user, job_id):
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': 'Failed to update job', 'details': str(e)}), 500
+
+
+@job_bp.route('/jobs/<int:job_id>/analytics', methods=['GET'])
+@token_required
+@role_required('employer', 'admin', 'external_admin')
+def get_job_analytics(current_user, job_id):
+    """Return verified performance analytics for an owned job."""
+    try:
+        job = db.session.get(Job, job_id)
+        if not job:
+            return jsonify({'error': 'Job not found'}), 404
+        if (
+            current_user.role in {'employer', 'external_admin'}
+            and job.posted_by != current_user.id
+        ):
+            return jsonify({'error': 'You can only view analytics for your own jobs'}), 403
+
+        applications = Application.query.filter_by(job_id=job.id).all()
+        status_breakdown = {}
+        for application in applications:
+            status_breakdown[application.status] = status_breakdown.get(application.status, 0) + 1
+
+        thirty_days_ago = datetime.utcnow() - timedelta(days=30)
+        daily_applications = db.session.query(
+            func.date(Application.created_at).label('date'),
+            func.count(Application.id).label('count')
+        ).filter(
+            Application.job_id == job.id,
+            Application.created_at >= thirty_days_ago
+        ).group_by(func.date(Application.created_at)).all()
+
+        total_applications = len(applications)
+        total_views = job.view_count or 0
+        conversion_rate = (total_applications / total_views * 100) if total_views else 0
+        bookmark_rate = (
+            (job.bookmark_count or 0) / total_views * 100
+            if total_views else 0
+        )
+
+        return jsonify({
+            'job': {
+                'id': job.id,
+                'title': job.title,
+                'status': job.status,
+                'createdAt': job.created_at.isoformat() if job.created_at else None
+            },
+            'applicationAnalytics': {
+                'totalApplications': total_applications,
+                'statusBreakdown': status_breakdown,
+                'dailyApplications': [
+                    {'date': str(date), 'count': count}
+                    for date, count in daily_applications
+                ]
+            },
+            'performanceMetrics': {
+                'views': total_views,
+                'applications': total_applications,
+                'bookmarks': job.bookmark_count or 0,
+                'conversionRate': round(conversion_rate, 2),
+                'bookmarkRate': round(bookmark_rate, 2)
+            }
+        }), 200
+    except Exception:
+        return jsonify({'error': 'Failed to get job analytics'}), 500
+
 
 @job_bp.route('/jobs/<int:job_id>', methods=['DELETE'])
 @token_required
@@ -927,6 +1047,7 @@ def delete_job(current_user, job_id):
         # Hard delete: remove from database (cascades handle related records)
         db.session.delete(job)
         db.session.commit()
+        invalidate_job_caches()
         
         return jsonify({'message': 'Job deleted successfully'}), 200
         
@@ -995,7 +1116,8 @@ def bulk_job_action(current_user):
             job.updated_at = datetime.utcnow()
         
         db.session.commit()
-        
+        invalidate_job_caches()
+
         # Send notifications for newly published jobs
         if published_job_ids:
             for job_id in published_job_ids:
@@ -1085,6 +1207,7 @@ def duplicate_job(current_user, job_id):
         
         db.session.add(duplicate_job)
         db.session.commit()
+        invalidate_job_caches()
         
         # Return the duplicated job with full details
         job_data = duplicate_job.to_dict(include_details=True, include_stats=True)
@@ -1477,6 +1600,15 @@ def bulk_import_external_jobs(current_user):
                     except ValueError:
                         pass  # Use default expiry
                 
+                # Server-side status whitelist (same contract as create_job)
+                requested_status = str(job_info.get('status') or 'published').strip().lower()
+                if requested_status not in CLIENT_CREATABLE_STATUSES:
+                    failed_imports.append({
+                        'job_title': job_info['title'],
+                        'error': 'status must be "draft" or "published"'
+                    })
+                    continue
+
                 # Create external job
                 job = Job(
                     company_id=None,  # External jobs don't have company profiles
@@ -1484,8 +1616,8 @@ def bulk_import_external_jobs(current_user):
                     posted_by=current_user.id,
                     title=job_info['title'].strip(),
                     slug=slug,
-                    description=job_info['description'].strip(),
-                    summary=job_info.get('summary', '').strip() if job_info.get('summary') else None,
+                    description=sanitize_html(job_info['description'].strip()),
+                    summary=sanitize_html(job_info.get('summary', '').strip()) if job_info.get('summary') else None,
                     employment_type=job_info['employment_type'],
                     experience_level=job_info.get('experience_level', 'mid'),
                     education_requirement=job_info.get('education_requirement', '').strip() if job_info.get('education_requirement') else None,
@@ -1507,7 +1639,7 @@ def bulk_import_external_jobs(current_user):
                     application_url=job_info.get('application_url'),
                     application_email=job_info.get('application_email'),
                     application_instructions=job_info.get('application_instructions', '').strip() if job_info.get('application_instructions') else None,
-                    status=job_info.get('status', 'published'),
+                    status=requested_status,
                     expires_at=expires_at,
                     # External job specific fields
                     job_source='external',
@@ -1533,7 +1665,8 @@ def bulk_import_external_jobs(current_user):
                 })
         
         db.session.commit()
-        
+        invalidate_job_caches()
+
         return jsonify({
             'message': f'Bulk import completed: {len(imported_jobs)} jobs imported, {len(failed_imports)} failed',
             'imported_jobs': imported_jobs,
@@ -1545,6 +1678,26 @@ def bulk_import_external_jobs(current_user):
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': 'Failed to bulk import jobs', 'details': str(e)}), 500
+
+
+@job_bp.route('/jobs/<int:job_id>/track-external-click', methods=['POST'])
+@token_required
+def track_external_click(current_user, job_id):
+    """Count an external application click (no schema change: uses application_count)."""
+    try:
+        job = Job.query.filter_by(id=job_id, status='published', is_active=True).first()
+        if not job:
+            return jsonify({'error': 'Job not found'}), 404
+        if job.job_source != 'external' or job.application_type != 'external':
+            return jsonify({'error': 'Not an external job'}), 400
+
+        job.application_count = (job.application_count or 0) + 1
+        db.session.commit()
+        invalidate_job_caches()
+        return jsonify({'status': 'tracked'}), 200
+    except Exception:
+        db.session.rollback()
+        return jsonify({'error': 'Failed to track click'}), 500
 
 
 # ==================== BOOKMARKS ENDPOINTS ====================

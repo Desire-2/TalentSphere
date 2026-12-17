@@ -1,4 +1,5 @@
 import os
+import secrets
 import sys
 from datetime import datetime
 from dotenv import load_dotenv
@@ -29,8 +30,16 @@ from src.models.ads import (
     AdCampaign, AdCreative, AdPlacement, AdCampaignPlacement,
     AdImpression, AdClick, AdAnalyticsDaily, AdCredit, AdReview, AdReviewAudit
 )
+from src.models.career_agent import (
+    CareerProfile, CareerEvidence, ImportedCareerDocument, CareerTargetJob,
+    CareerDocumentPackage, CareerDocument, CareerDocumentVersion,
+    CareerGenerationStage, CareerSubscriptionPlan, CareerSubscription,
+    CareerPaymentTransaction, CareerGenerationUsage, CareerMatchAnalysis,
+    CareerQualityReport, CareerAIUsageLog, CareerExportRecord,
+    CareerApplicationDocument,
+)
 from src.routes.user import user_bp
-from src.routes.auth import auth_bp
+from src.routes.auth import auth_bp, role_required, token_required
 from src.routes.company import company_bp
 from src.routes.job import job_bp
 from src.routes.job_template import job_template_bp
@@ -43,17 +52,25 @@ from src.routes.job_alerts import job_alerts_bp
 from src.routes.recommendations import recommendations_bp
 from src.routes.employer import employer_bp
 from src.routes.share_routes import share_bp
+from src.routes.scholarship_share import scholarship_share_bp
+from src.routes.application import application_bp
 from src.routes.scholarship import scholarship_bp
-from src.routes.cv_builder import cv_builder_bp, limiter as cv_limiter
 from src.routes.cleanup_routes import cleanup_bp
 from src.routes.ads import ads_bp
 from src.routes.upload import upload_bp
+from src.routes.cv_builder import cv_builder_bp, limiter as cv_limiter
 from src.routes.cv_upload import cv_upload_bp
 from src.routes.opportunities import opportunities_bp
 from src.routes.career_documents import documents_bp
 from src.routes.career_applications import applications_v2_bp
-from src.routes.career_agent import agent_bp
+# Two agent APIs coexist: the career-platform agent (/api/career/agent) and the
+# Career Studio agent (/api/career-agent). They were separate modules that both
+# claimed the file name career_agent.py, so the platform one lives in
+# career_agent_platform.py under its own blueprint name.
+from src.routes.career_agent_platform import agent_bp
 from src.routes.opportunity_management import opportunity_management_bp
+from src.routes.career_agent import career_agent_bp
+from src.routes.ai import ai_bp
 
 # Import optimized components
 from src.routes.optimized_api import optimized_api_bp
@@ -67,8 +84,24 @@ from src.services.cleanup_service import start_cleanup_service, stop_cleanup_ser
 app = Flask(__name__, static_folder=os.path.join(os.path.dirname(__file__), 'static'))
 
 # Configuration
-app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'asdf#FGSgvasgf$5$WGT')
 app.config['FLASK_ENV'] = os.getenv('FLASK_ENV', 'development')
+configured_secret = os.getenv('SECRET_KEY')
+if not configured_secret and app.config['FLASK_ENV'] == 'production':
+    raise RuntimeError('SECRET_KEY must be configured in production')
+app.config['SECRET_KEY'] = configured_secret or secrets.token_urlsafe(32)
+
+
+def _positive_int_env(name, default, minimum=1):
+    try:
+        value = int(os.getenv(name, str(default)))
+    except (TypeError, ValueError):
+        value = default
+    return max(minimum, value)
+
+
+app.config['JWT_ACCESS_TOKEN_EXPIRES'] = _positive_int_env('JWT_ACCESS_TOKEN_EXPIRES', 3600, minimum=300)
+app.config['JWT_REFRESH_GRACE_SECONDS'] = _positive_int_env('JWT_REFRESH_GRACE_SECONDS', 900)
+app.config['JWT_CLOCK_SKEW_SECONDS'] = _positive_int_env('JWT_CLOCK_SKEW_SECONDS', 5)
 
 # Database configuration
 DATABASE_URL = os.getenv('DATABASE_URL')
@@ -89,15 +122,39 @@ else:
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 # Database connection pooling - conservative for Aiven database limits
+# Connection budget. The managed instance allows 20 connections and spends
+# about 6 of them on its own services (pg_cron, pghoard, TimescaleDB,
+# failover slots), leaving ~14 for the app. Gunicorn keeps one pool per
+# worker, so that budget is divided by the worker count rather than applied
+# per worker: a flat 2 + 1 gave a single usable connection per worker and made
+# bursts queue for the whole timeout before failing with "QueuePool limit ...
+# reached", while a flat larger value would exceed max_connections as soon as
+# more than two workers are started.
+_db_pool_budget = max(2, int(os.getenv('DB_POOL_BUDGET', '14')))
+_db_pool_workers = max(1, int(os.getenv('WEB_CONCURRENCY', os.getenv('GUNICORN_WORKERS', '2'))))
+_db_per_worker = max(1, _db_pool_budget // _db_pool_workers)
+_db_pool_size = min(6, max(1, _db_per_worker - 2))
+_db_max_overflow = min(2, max(0, _db_per_worker - _db_pool_size))
+
 app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
     'pool_pre_ping': True,
-    'pool_recycle': int(os.getenv('DB_POOL_RECYCLE', '600')),  # 10 minutes - faster recycling
-    'pool_size': int(os.getenv('DB_POOL_SIZE', '3')),  # Reduced from 15 to 3
-    'max_overflow': int(os.getenv('DB_MAX_OVERFLOW', '5')),  # Reduced from 25 to 5
-    'pool_timeout': int(os.getenv('DB_POOL_TIMEOUT', '10')),  # Reduced from 20 to 10
+    # A fresh connection to the managed database costs seconds (TLS + network),
+    # so a short recycle interval turned every five idle minutes into a
+    # multi-second stall on the next checkout. Keep connections for 30 minutes
+    # and let pre_ping discard the ones the server has already dropped.
+    'pool_recycle': int(os.getenv('DB_POOL_RECYCLE', '1800')),
+    'pool_size': max(1, int(os.getenv('DB_POOL_SIZE', str(_db_pool_size)))),
+    'max_overflow': max(0, int(os.getenv('DB_MAX_OVERFLOW', str(_db_max_overflow)))),
+    'pool_timeout': int(os.getenv('DB_POOL_TIMEOUT', '15')),
+    'pool_use_lifo': True,
     'echo': os.getenv('SQL_ECHO', 'false').lower() == 'true',
     'echo_pool': os.getenv('SQL_ECHO_POOL', 'false').lower() == 'true'
 }
+if DATABASE_URL and DATABASE_URL.startswith(('postgres://', 'postgresql://')):
+    app.config['SQLALCHEMY_ENGINE_OPTIONS']['connect_args'] = {
+        'connect_timeout': int(os.getenv('DB_CONNECT_TIMEOUT', '10')),
+        'application_name': os.getenv('DB_APPLICATION_NAME', 'AfriTech Opportunities'),
+    }
 
 # Enable CORS for all routes
 # Get allowed origins from environment variable (comma-separated)
@@ -116,9 +173,12 @@ fallback_dev_origins = (
     "http://0.0.0.0:5174",
 )
 
-for dev_origin in fallback_dev_origins:
-    if dev_origin not in allowed_origins:
-        allowed_origins.append(dev_origin)
+if app.config['FLASK_ENV'] != 'production':
+    # Local dev origins are a convenience only; never whitelist them in prod
+    # (an untrusted client could otherwise reach the API with credentials).
+    for dev_origin in fallback_dev_origins:
+        if dev_origin not in allowed_origins:
+            allowed_origins.append(dev_origin)
 
 # Log effective CORS origins at startup for debugging
 print(f"🔒 CORS allowed origins: {allowed_origins}")
@@ -157,6 +217,16 @@ def ensure_cors_headers(response):
         response.headers['Access-Control-Max-Age'] = '600'
         response.headers['Access-Control-Expose-Headers'] = 'Content-Type, Authorization'
 
+    # Baseline security headers on every response
+    response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    response.headers.setdefault('X-Frame-Options', 'DENY')
+    response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    response.headers.setdefault('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+    if app.config.get('FLASK_ENV') == 'production':
+        response.headers.setdefault(
+            'Strict-Transport-Security', 'max-age=31536000; includeSubDomains'
+        )
+
     return response
 
 # Initialize performance monitoring
@@ -172,7 +242,7 @@ app.register_blueprint(company_bp, url_prefix='/api')
 app.register_blueprint(job_bp, url_prefix='/api')
 app.register_blueprint(job_template_bp, url_prefix='/api')
 app.register_blueprint(template_bp, url_prefix='/api')
-# app.register_blueprint(application_bp, url_prefix='/api')
+app.register_blueprint(application_bp, url_prefix='/api')
 # app.register_blueprint(featured_ad_bp, url_prefix='/api')
 app.register_blueprint(admin_bp, url_prefix='/api')
 app.register_blueprint(notification_bp, url_prefix='/api')
@@ -181,13 +251,17 @@ app.register_blueprint(job_alerts_bp, url_prefix='/api/job-alerts')
 app.register_blueprint(recommendations_bp, url_prefix='/api')
 app.register_blueprint(employer_bp, url_prefix='/api')
 app.register_blueprint(share_bp, url_prefix='/api')
+app.register_blueprint(scholarship_share_bp, url_prefix='/api')
 app.register_blueprint(scholarship_bp, url_prefix='/api')
-app.register_blueprint(cv_builder_bp)  # Already has /api/cv-builder prefix
-cv_limiter.init_app(app)  # Bind rate limiter to Flask app
+app.register_blueprint(career_agent_bp, url_prefix='/api/career-agent')
+app.register_blueprint(ai_bp, url_prefix='/api/ai')
+from src.routes.career_agent import limiter as career_limiter
+career_limiter.init_app(app)  # Bind per-user Career Agent rate limiter
+from src.rate_limit import auth_limiter
+auth_limiter.init_app(app)  # Bind login/register/forgot-password rate limiter
 app.register_blueprint(cleanup_bp, url_prefix='/api')
 app.register_blueprint(ads_bp, url_prefix='/api/ads')
 app.register_blueprint(upload_bp, url_prefix='/api/uploads')
-app.register_blueprint(cv_upload_bp, url_prefix='/api/profile')
 
 # Register optimized API endpoints
 app.register_blueprint(optimized_api_bp, url_prefix='/api')
@@ -208,6 +282,13 @@ app.register_blueprint(applications_v2_bp)
 app.register_blueprint(agent_bp)
 app.register_blueprint(opportunity_management_bp)
 
+# CV builder and upload routes. main dropped these when it reworked the CV
+# flow, but the opportunity composer reads DOCX/PDF text through cv_upload and
+# career_agent_platform binds its limiter from cv_builder, so both stay.
+app.register_blueprint(cv_builder_bp)  # Already has /api/cv-builder prefix
+app.register_blueprint(cv_upload_bp, url_prefix='/api/profile')
+cv_limiter.init_app(app)  # Bind rate limiter to Flask app
+
 # Health check endpoint (optimized)
 @app.route('/health', methods=['GET'])
 def health_check():
@@ -218,6 +299,8 @@ def health_check():
             try:
                 with app.app_context():
                     db.create_all()
+                    from src.models.career_agent import ensure_career_agent_indexes
+                    ensure_career_agent_indexes()
                 health_check._db_initialized = True
                 print("✅ Database tables created successfully (lazy initialization)")
             except Exception as e:
@@ -233,7 +316,7 @@ def health_check():
         
         return jsonify({
             'status': 'healthy',
-            'message': 'TalentSphere API is running (optimized)',
+            'message': 'AfriTech Opportunities API is running (optimized)',
             'timestamp': datetime.utcnow().isoformat(),
             'database': 'connected',
             'cache': cache_status,
@@ -251,17 +334,23 @@ def health_check():
 
 # Database initialization endpoint
 @app.route('/api/init-db', methods=['POST'])
+@token_required
+@role_required('admin')
 def initialize_database():
     """Manually initialize database tables"""
     try:
         with app.app_context():
             db.create_all()
+            from src.models.career_agent import ensure_career_agent_indexes
+            ensure_career_agent_indexes()
         return {'status': 'success', 'message': 'Database tables created successfully'}, 200
     except Exception as e:
         return {'status': 'error', 'message': f'Database initialization failed: {str(e)}'}, 500
 
 # Cache warming endpoint
 @app.route('/api/warm-cache', methods=['POST'])
+@token_required
+@role_required('admin')
 def warm_cache():
     """Warm cache with frequently accessed data"""
     try:
@@ -285,10 +374,17 @@ def init_database():
     try:
         with app.app_context():
             db.create_all()
-            print("✅ Database tables created successfully")
-            return True
+            from src.models.career_agent import ensure_career_agent_indexes
+            ensure_career_agent_indexes()
+        print("✅ Database tables created successfully")
+        return True
     except Exception as e:
         print(f"❌ Database initialization failed: {e}")
+        # A silently failing boot init shipped a schema without newly-added
+        # tables (career_memories) and the first request to read them died
+        # with UndefinedTable; keep the traceback in the deploy log.
+        import traceback
+        traceback.print_exc()
         return False
 
 def warm_cache_on_startup():
@@ -313,6 +409,15 @@ if __name__ == '__main__':
     # Only initialize database when running directly (development mode) unless skipped
     if not args.no_init_db:
         init_database()
+
+    # Generation is durable in the database and continues independently of
+    # the browser; this worker also recovers jobs after a process restart.
+    try:
+        from src.services.career_agent.worker import start_career_agent_worker
+        start_career_agent_worker(app)
+        print("✅ Career Agent background worker started")
+    except Exception as e:
+        print(f"⚠️  Career Agent background worker failed to start: {e}")
     
     # Start notification scheduler
     try:
@@ -352,7 +457,7 @@ if __name__ == '__main__':
     cleanup_enabled = os.getenv('ENABLE_CLEANUP_SERVICE', 'false').lower() == 'true'
     if cleanup_enabled:
         try:
-            cleanup_service = start_cleanup_service()
+            cleanup_service = start_cleanup_service(app)
             if cleanup_service and cleanup_service.is_running:
                 print("✅ Cleanup service started (external jobs & scholarships auto-delete)")
             else:
@@ -361,8 +466,6 @@ if __name__ == '__main__':
             print(f"⚠️  Cleanup service failed to start: {e}")
     else:
         print("⚠️  Cleanup service disabled (set ENABLE_CLEANUP_SERVICE=true to enable)")
-        import traceback
-        traceback.print_exc()
     
     # Warm cache if requested
     if args.warm_cache:
@@ -371,8 +474,14 @@ if __name__ == '__main__':
     # Use debug mode only in development
     debug_mode = os.getenv('FLASK_ENV', 'development') == 'development'
     app.run(host='0.0.0.0', port=args.port, debug=debug_mode)
-elif os.getenv('INIT_DB_ON_STARTUP', 'false').lower() == 'true':
-    # Only initialize database if explicitly requested
+elif os.getenv('INIT_DB_ON_STARTUP', 'true').lower() != 'false':
+    # Server mode: gunicorn imports this module, so this branch — not the
+    # __main__ block above — is what actually runs in production. Default ON:
+    # create_all() is additive (checkfirst) and every ensure statement is
+    # IF NOT EXISTS, so each boot only adds tables the current code just
+    # introduced. Defaulting to off is how production ended up serving
+    # career-agent code against a database that predated career_memories.
+    # An explicit INIT_DB_ON_STARTUP=false opts out (schema managed elsewhere).
     try:
         init_database()
     except Exception as e:

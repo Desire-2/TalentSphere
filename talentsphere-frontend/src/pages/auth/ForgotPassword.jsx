@@ -68,13 +68,13 @@ const ForgotPassword = () => {
 
       if (response.ok) {
         setEmail(data.email);
-        // Backend may include an `email_sent` boolean (true if SMTP succeeded or simulated)
-        setEmailSent(result.hasOwnProperty('email_sent') ? !!result.email_sent : true);
+        // The backend reports delivery only when the account exists.
+        setEmailSent(Object.prototype.hasOwnProperty.call(result, 'email_sent') ? !!result.email_sent : true);
         setIsSubmitted(true);
       } else {
         // Surface server-provided error when available
         setError(result.error || 'Failed to send reset email');
-        setEmailSent(result.hasOwnProperty('email_sent') ? !!result.email_sent : false);
+        setEmailSent(Object.prototype.hasOwnProperty.call(result, 'email_sent') ? !!result.email_sent : false);
       }
     } catch (err) {
       // Detect a common connection error (e.g., ERR_CONNECTION_REFUSED / failed to fetch)
@@ -195,7 +195,7 @@ const ForgotPassword = () => {
             <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #2CB5C2 0%, #F26522 100%)' }}>
               <span className="text-white font-bold text-lg">T</span>
             </div>
-            <span className="text-2xl font-bold text-white">TalentSphere</span>
+            <span className="text-2xl font-bold text-white">AfriTech Opportunities</span>
           </Link>
         </div>
 

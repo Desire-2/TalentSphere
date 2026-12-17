@@ -1,22 +1,35 @@
-from flask import Blueprint, request, jsonify
+import os
+import json
+import time
+
+from flask import Blueprint, current_app, request, jsonify
 from datetime import datetime, timedelta
 from sqlalchemy import func, desc, asc, and_, or_
 from sqlalchemy.orm import joinedload, selectinload
 from decimal import Decimal
 
 from src.models.user import db, User, JobSeekerProfile, EmployerProfile
+from src.models.admin import ModerationLog
 from src.models.company import Company
 from src.models.job import Job, JobCategory
 from src.models.application import Application
 #from src.models.featured_ad import FeaturedAd, Payment
 from src.models.notification import Notification, Review
 from src.models.opportunity_platform import OpportunityReport
-from src.routes.auth import token_required, role_required
+from src.models.career_agent import CareerPaymentTransaction
+from src.models.ads import AdCredit
+from src.routes.auth import token_required, role_required, invalidate_identity_cache
 from src.services.job_scheduler import job_scheduler
 from src.services.job_notification_service import job_notification_service
 from src.services.opportunity_service import record_audit
+from src.services.email_service import email_service
+from src.services.vercel_blob_storage_service import (
+    VercelBlobStorageError,
+    upload_user_profile_image,
+)
 
 admin_bp = Blueprint('admin', __name__)
+_PROCESS_STARTED_AT = time.time()
 
 @admin_bp.route('/admin/dashboard', methods=['GET'])
 @token_required
@@ -28,14 +41,14 @@ def get_admin_dashboard(current_user):
         days = request.args.get('days', 30, type=int)
         end_date = datetime.utcnow()
         start_date = end_date - timedelta(days=days)
-        
+
         # User statistics
         total_users = User.query.count()
         new_users = User.query.filter(User.created_at >= start_date).count()
         active_users = User.query.filter(User.last_login >= start_date).count()
         job_seekers = User.query.filter_by(role='job_seeker').count()
         employers = User.query.filter_by(role='employer').count()
-        
+
         # Job statistics
         total_jobs = Job.query.count()
         active_jobs = Job.query.filter_by(status='published', is_active=True).count()
@@ -52,14 +65,43 @@ def get_admin_dashboard(current_user):
         verified_companies = Company.query.filter_by(is_verified=True).count()
         new_companies = Company.query.filter(Company.created_at >= start_date).count()
         
-        # Revenue statistics (Payment model not available, setting to 0)
-        total_revenue = 0
-        period_revenue = 0
+        # Revenue statistics: completed Career Agent payments + ad credit purchases
+        total_revenue = Decimal(str(
+            db.session.query(func.coalesce(func.sum(CareerPaymentTransaction.amount_rwf), 0))
+            .filter(CareerPaymentTransaction.status == 'COMPLETED')
+            .scalar() or 0
+        ))
+        period_revenue = Decimal(str(
+            db.session.query(func.coalesce(func.sum(CareerPaymentTransaction.amount_rwf), 0))
+            .filter(
+                CareerPaymentTransaction.status == 'COMPLETED',
+                CareerPaymentTransaction.created_at >= start_date,
+            )
+            .scalar() or 0
+        ))
+        ad_credit_revenue = Decimal(str(
+            db.session.query(func.coalesce(func.sum(AdCredit.amount), 0))
+            .filter(AdCredit.transaction_type == 'PURCHASE')
+            .scalar() or 0
+        ))
+        period_ad_credit_revenue = Decimal(str(
+            db.session.query(func.coalesce(func.sum(AdCredit.amount), 0))
+            .filter(
+                AdCredit.transaction_type == 'PURCHASE',
+                AdCredit.created_at >= start_date,
+            )
+            .scalar() or 0
+        ))
+        total_revenue += ad_credit_revenue
+        period_revenue += period_ad_credit_revenue
+        pending_payments = CareerPaymentTransaction.query.filter_by(status='PENDING').count()
         
         # Recent activity - convert to simple dicts to avoid serialization issues
         recent_users = User.query.order_by(desc(User.created_at)).limit(5).all()
         recent_jobs = Job.query.order_by(desc(Job.created_at)).limit(5).all()
-        recent_payments = []  # Payment model not available
+        recent_payment_rows = CareerPaymentTransaction.query.order_by(
+            desc(CareerPaymentTransaction.created_at)
+        ).limit(5).all()
         
         admins = total_users - job_seekers - employers
         external_admins = User.query.filter_by(role='external_admin').count()
@@ -77,6 +119,20 @@ def get_admin_dashboard(current_user):
         except Exception as e:
             print(f"Error converting jobs: {e}")
             job_data = []
+        
+        try:
+            payment_data = [{
+                'id': p.id,
+                'amount': float(p.amount_rwf),
+                'currency': p.currency,
+                'plan_code': p.plan_code,
+                'provider': p.provider,
+                'status': p.status,
+                'created_at': p.created_at.isoformat() if p.created_at else None
+            } for p in recent_payment_rows]
+        except Exception as e:
+            print(f"Error converting payments: {e}")
+            payment_data = []
         
         dashboard_data = {
             'overview': {
@@ -124,12 +180,13 @@ def get_admin_dashboard(current_user):
             'revenue_metrics': {
                 'total_revenue': float(total_revenue),
                 'period_revenue': float(period_revenue),
-                'pending_payments': 0  # Payment model not available
+                'ad_credit_revenue': float(ad_credit_revenue),
+                'pending_payments': pending_payments
             },
             'recent_activity': {
                 'users': user_data,
                 'jobs': job_data,
-                'payments': []  # Payment model not available
+                'payments': payment_data
             }
         }
         
@@ -140,7 +197,7 @@ def get_admin_dashboard(current_user):
         error_trace = traceback.format_exc()
         print(f"Dashboard error: {e}")
         print(error_trace)
-        return jsonify({'error': 'Failed to get dashboard data', 'details': str(e)}), 500
+        return jsonify({'error': 'Failed to get dashboard data'}), 500
 
 @admin_bp.route('/admin/users', methods=['GET'])
 @token_required
@@ -250,7 +307,8 @@ def get_users(current_user):
         }), 200
         
     except Exception as e:
-        return jsonify({'error': 'Failed to get users', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to get users: {str(e)}")
+        return jsonify({'error': 'Failed to get users'}), 500
 
 @admin_bp.route('/admin/users/<int:user_id>/toggle-status', methods=['POST'])
 @token_required
@@ -269,6 +327,7 @@ def toggle_user_status(current_user, user_id):
         user.updated_at = datetime.utcnow()
         
         db.session.commit()
+        invalidate_identity_cache(user.id)
         
         return jsonify({
             'message': f'User {"activated" if user.is_active else "deactivated"} successfully',
@@ -277,7 +336,8 @@ def toggle_user_status(current_user, user_id):
         
     except Exception as e:
         db.session.rollback()
-        return jsonify({'error': 'Failed to toggle user status', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to toggle user status: {str(e)}")
+        return jsonify({'error': 'Failed to toggle user status'}), 500
 
 @admin_bp.route('/admin/users/<int:user_id>/change-role', methods=['POST'])
 @token_required
@@ -328,8 +388,12 @@ def change_user_role(current_user, user_id):
                 from src.models.user import JobSeekerProfile
                 job_seeker_profile = JobSeekerProfile(user_id=user.id)
                 db.session.add(job_seeker_profile)
+            # A (re)created career profile changes the memory's evidence set.
+            from src.services.career_agent.memory import notify_profile_changed
+            notify_profile_changed(user.id)
         
         db.session.commit()
+        invalidate_identity_cache(user.id)
         
         # Log the role change (you might want to create an audit log table)
         print(f"Admin {current_user.email} changed user {user.email} role from {old_role} to {new_role}")
@@ -343,7 +407,8 @@ def change_user_role(current_user, user_id):
         
     except Exception as e:
         db.session.rollback()
-        return jsonify({'error': 'Failed to change user role', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to change user role: {str(e)}")
+        return jsonify({'error': 'Failed to change user role'}), 500
 
 @admin_bp.route('/admin/jobs', methods=['GET'])
 @token_required
@@ -358,6 +423,7 @@ def get_jobs_admin(current_user):
         status = request.args.get('status')
         is_featured = request.args.get('is_featured', type=bool)
         category_id = request.args.get('category_id', type=int)
+        company_id = request.args.get('company_id', type=int)
         search = request.args.get('search')
         sort_by = request.args.get('sort_by', 'created_at')
         sort_order = request.args.get('sort_order', 'desc')
@@ -375,6 +441,8 @@ def get_jobs_admin(current_user):
             query = query.filter_by(is_featured=is_featured)
         if category_id:
             query = query.filter_by(category_id=category_id)
+        if company_id:
+            query = query.filter_by(company_id=company_id)
         if search:
             search_filter = or_(
                 Job.title.ilike(f'%{search}%'),
@@ -429,7 +497,8 @@ def get_jobs_admin(current_user):
         }), 200
         
     except Exception as e:
-        return jsonify({'error': 'Failed to get jobs', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to get jobs: {str(e)}")
+        return jsonify({'error': 'Failed to get jobs'}), 500
 
 @admin_bp.route('/admin/jobs/<int:job_id>/moderate', methods=['POST'])
 @token_required
@@ -472,60 +541,64 @@ def moderate_job(current_user, job_id):
         elif action == 'remove_urgent':
             job.is_urgent = False
         elif action == 'delete':
-            # Hard delete: remove from database
-            deletion_log = {
-                'admin_id': current_user.id,
-                'admin_email': current_user.email,
-                'job_id': job_id,
-                'job_title': job.title,
-                'action': 'delete',
-                'timestamp': datetime.utcnow().isoformat()
-            }
-            print(f"🗑️ JOB DELETION (via moderate): {deletion_log}")
-            
-            # Delete the job (cascades will handle related records)
+            moderation_log = ModerationLog(
+                admin_id=current_user.id,
+                target_type='job',
+                target_id=job_id,
+                action='delete',
+                reason=reason,
+                notes=notes,
+                old_state=json.dumps({
+                    'status': old_status,
+                    'featured': old_featured,
+                    'active': old_active,
+                    'title': job.title,
+                }),
+            )
             db.session.delete(job)
+            db.session.add(moderation_log)
             db.session.commit()
             
             return jsonify({
                 'message': 'Job deleted successfully',
-                'deletion_log': deletion_log
+                'deletion_log': moderation_log.to_dict()
             }), 200
         else:
             return jsonify({'error': 'Invalid action'}), 400
         
         job.updated_at = datetime.utcnow()
         
-        # Log the moderation action (in a real app, you'd store this in a moderation_log table)
-        moderation_log = {
-            'admin_id': current_user.id,
-            'admin_email': current_user.email,
-            'job_id': job_id,
-            'action': action,
-            'reason': reason,
-            'notes': notes,
-            'old_status': old_status,
-            'new_status': job.status,
-            'old_featured': old_featured,
-            'new_featured': job.is_featured,
-            'old_active': old_active,
-            'new_active': job.is_active,
-            'timestamp': datetime.utcnow().isoformat()
-        }
-        
-        print(f"📋 MODERATION LOG: {moderation_log}")
-        
+        moderation_log = ModerationLog(
+            admin_id=current_user.id,
+            target_type='job',
+            target_id=job_id,
+            action=action,
+            reason=reason,
+            notes=notes,
+            old_state=json.dumps({
+                'status': old_status,
+                'featured': old_featured,
+                'active': old_active,
+            }),
+            new_state=json.dumps({
+                'status': job.status,
+                'featured': job.is_featured,
+                'active': job.is_active,
+            }),
+        )
+        db.session.add(moderation_log)
         db.session.commit()
         
         return jsonify({
             'message': f'Job {action}d successfully',
             'job': job.to_dict(include_details=True, include_stats=True),
-            'moderation_log': moderation_log
+            'moderation_log': moderation_log.to_dict()
         }), 200
         
     except Exception as e:
         db.session.rollback()
-        return jsonify({'error': 'Failed to moderate job', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to moderate job: {str(e)}")
+        return jsonify({'error': 'Failed to moderate job'}), 500
 
 @admin_bp.route('/admin/jobs/<int:job_id>', methods=['DELETE'])
 @token_required
@@ -563,7 +636,7 @@ def delete_job_admin(current_user, job_id):
     except Exception as e:
         db.session.rollback()
         print(f"❌ JOB DELETION ERROR: {str(e)}")
-        return jsonify({'error': 'Failed to delete job', 'details': str(e)}), 500
+        return jsonify({'error': 'Failed to delete job'}), 500
 
 @admin_bp.route('/admin/jobs/bulk-action', methods=['POST'])
 @token_required
@@ -676,7 +749,8 @@ def bulk_job_action(current_user):
         
     except Exception as e:
         db.session.rollback()
-        return jsonify({'error': 'Failed to perform bulk action', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to perform bulk action: {str(e)}")
+        return jsonify({'error': 'Failed to perform bulk action'}), 500
 
 @admin_bp.route('/admin/jobs/<int:job_id>/analytics', methods=['GET'])
 @token_required
@@ -741,7 +815,8 @@ def get_job_analytics(current_user, job_id):
         return jsonify(analytics), 200
         
     except Exception as e:
-        return jsonify({'error': 'Failed to get job analytics', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to get job analytics: {str(e)}")
+        return jsonify({'error': 'Failed to get job analytics'}), 500
 
 @admin_bp.route('/admin/jobs/stats', methods=['GET'])
 @token_required
@@ -823,7 +898,8 @@ def get_jobs_stats(current_user):
         return jsonify(stats), 200
         
     except Exception as e:
-        return jsonify({'error': 'Failed to get job statistics', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to get job statistics: {str(e)}")
+        return jsonify({'error': 'Failed to get job statistics'}), 500
 
 @admin_bp.route('/admin/companies', methods=['GET'])
 @token_required
@@ -908,7 +984,8 @@ def get_companies_admin(current_user):
         }), 200
         
     except Exception as e:
-        return jsonify({'error': 'Failed to get companies', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to get companies: {str(e)}")
+        return jsonify({'error': 'Failed to get companies'}), 500
 
 @admin_bp.route('/admin/companies/<int:company_id>/verify', methods=['POST'])
 @token_required
@@ -932,7 +1009,8 @@ def verify_company(current_user, company_id):
         
     except Exception as e:
         db.session.rollback()
-        return jsonify({'error': 'Failed to verify company', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to verify company: {str(e)}")
+        return jsonify({'error': 'Failed to verify company'}), 500
 
 @admin_bp.route('/admin/companies/<int:company_id>/reject', methods=['POST'])
 @token_required
@@ -949,9 +1027,17 @@ def reject_company_verification(current_user, company_id):
         company.is_verified = False
         company.updated_at = datetime.utcnow()
         
-        # In a real app, you might store rejection reasons/notes
-        # For now, we'll just update the verification status
+        moderation_log = ModerationLog(
+            admin_id=current_user.id,
+            target_type='company',
+            target_id=company_id,
+            action='reject_verification',
+            reason=notes,
+            old_state=json.dumps({'verified': company.is_verified}),
+            new_state=json.dumps({'verified': False}),
+        )
         
+        db.session.add(moderation_log)
         db.session.commit()
         
         return jsonify({
@@ -961,7 +1047,8 @@ def reject_company_verification(current_user, company_id):
         
     except Exception as e:
         db.session.rollback()
-        return jsonify({'error': 'Failed to reject company verification', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to reject company verification: {str(e)}")
+        return jsonify({'error': 'Failed to reject company verification'}), 500
 
 @admin_bp.route('/admin/companies/<int:company_id>/toggle-featured', methods=['POST'])
 @token_required
@@ -985,7 +1072,8 @@ def toggle_company_featured(current_user, company_id):
         
     except Exception as e:
         db.session.rollback()
-        return jsonify({'error': 'Failed to toggle featured status', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to toggle featured status: {str(e)}")
+        return jsonify({'error': 'Failed to toggle featured status'}), 500
 
 @admin_bp.route('/admin/companies/<int:company_id>/toggle-status', methods=['POST'])
 @token_required
@@ -1002,9 +1090,17 @@ def toggle_company_status(current_user, company_id):
         company.is_active = not company.is_active
         company.updated_at = datetime.utcnow()
         
-        # In a real app, you might store suspension reasons
-        # For now, we'll just update the active status
+        moderation_log = ModerationLog(
+            admin_id=current_user.id,
+            target_type='company',
+            target_id=company_id,
+            action='suspend' if not company.is_active else 'activate',
+            reason=reason,
+            old_state=json.dumps({'active': not company.is_active}),
+            new_state=json.dumps({'active': company.is_active}),
+        )
         
+        db.session.add(moderation_log)
         db.session.commit()
         
         return jsonify({
@@ -1014,7 +1110,8 @@ def toggle_company_status(current_user, company_id):
         
     except Exception as e:
         db.session.rollback()
-        return jsonify({'error': 'Failed to toggle company status', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to toggle company status: {str(e)}")
+        return jsonify({'error': 'Failed to toggle company status'}), 500
 
 @admin_bp.route('/admin/companies/<int:company_id>/send-email', methods=['POST'])
 @token_required
@@ -1029,27 +1126,31 @@ def send_company_email(current_user, company_id):
         if not company.email:
             return jsonify({'error': 'Company has no email address'}), 400
         
-        subject = request.json.get('subject', '')
-        body = request.json.get('body', '')
+        data = request.get_json(silent=True) or {}
+        subject = str(data.get('subject') or '').strip()
+        body = str(data.get('body') or '').strip()
         
         if not subject or not body:
             return jsonify({'error': 'Subject and body are required'}), 400
-        
-        # In a real app, you would integrate with an email service like SendGrid, AWS SES, etc.
-        # For now, we'll just log the email details
-        print(f"📧 ADMIN EMAIL TO COMPANY:")
-        print(f"   To: {company.email}")
-        print(f"   Subject: {subject}")
-        print(f"   Body: {body}")
-        print(f"   From Admin: {current_user.email}")
+
+        if len(subject) > 200 or len(body) > 5000:
+            return jsonify({'error': 'Subject or message is too long'}), 400
+
+        sent = email_service.send_system_message(
+            recipient_email=company.email,
+            recipient_name=company.name,
+            subject=subject,
+            message=body,
+        )
+        if not sent:
+            return jsonify({'error': 'Email delivery failed or is not configured'}), 502
         
         return jsonify({
-            'message': 'Email sent successfully to company',
-            'recipient': company.email
+            'message': 'Email sent successfully to company'
         }), 200
         
-    except Exception as e:
-        return jsonify({'error': 'Failed to send email', 'details': str(e)}), 500
+    except Exception:
+        return jsonify({'error': 'Failed to send email'}), 500
 
 @admin_bp.route('/admin/companies/bulk-action', methods=['POST'])
 @token_required
@@ -1120,7 +1221,8 @@ def bulk_company_action(current_user):
         
     except Exception as e:
         db.session.rollback()
-        return jsonify({'error': 'Failed to perform bulk action', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to perform bulk action: {str(e)}")
+        return jsonify({'error': 'Failed to perform bulk action'}), 500
 
 @admin_bp.route('/admin/companies/<int:company_id>', methods=['DELETE'])
 @token_required
@@ -1152,90 +1254,120 @@ def delete_company(current_user, company_id):
         
     except Exception as e:
         db.session.rollback()
-        return jsonify({'error': 'Failed to delete company', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to delete company: {str(e)}")
+        return jsonify({'error': 'Failed to delete company'}), 500
 
 @admin_bp.route('/admin/analytics/revenue', methods=['GET'])
 @token_required
 @role_required('admin')
 def get_revenue_analytics(current_user):
-    """Get revenue analytics"""
+    """Get revenue analytics from actual collections:
+    completed Career Agent payments (RWF) + ad credit pack purchases (RWF).
+    """
     try:
         days = request.args.get('days', 30, type=int)
         end_date = datetime.utcnow()
         start_date = end_date - timedelta(days=days)
-        
-        # Daily revenue for the period
-        daily_revenue = db.session.query(
-            func.date(Payment.created_at).label('date'),
-            func.sum(Payment.amount).label('revenue')
+
+        # Daily Career Agent subscription revenue
+        daily_career = db.session.query(
+            func.date(CareerPaymentTransaction.created_at).label('date'),
+            func.sum(CareerPaymentTransaction.amount_rwf).label('revenue')
         ).filter(
-            and_(
-                Payment.status == 'completed',
-                Payment.created_at >= start_date,
-                Payment.created_at <= end_date
-            )
-        ).group_by(func.date(Payment.created_at)).all()
-        
-        # Revenue by purpose
-        revenue_by_purpose = db.session.query(
-            Payment.purpose,
-            func.sum(Payment.amount).label('revenue'),
-            func.count(Payment.id).label('count')
+            CareerPaymentTransaction.status == 'COMPLETED',
+            CareerPaymentTransaction.created_at >= start_date,
+            CareerPaymentTransaction.created_at <= end_date
+        ).group_by(func.date(CareerPaymentTransaction.created_at)).all()
+
+        # Daily ad credit pack revenue
+        daily_ads = db.session.query(
+            func.date(AdCredit.created_at).label('date'),
+            func.sum(AdCredit.amount).label('revenue')
         ).filter(
-            and_(
-                Payment.status == 'completed',
-                Payment.created_at >= start_date
-            )
-        ).group_by(Payment.purpose).all()
-        
-        # Top paying companies
-        top_companies = db.session.query(
-            Company.name,
-            func.sum(Payment.amount).label('total_spent')
-        ).join(Payment, Company.id == Payment.company_id).filter(
-            and_(
-                Payment.status == 'completed',
-                Payment.created_at >= start_date
-            )
-        ).group_by(Company.id, Company.name).order_by(
-            desc(func.sum(Payment.amount))
+            AdCredit.transaction_type == 'PURCHASE',
+            AdCredit.created_at >= start_date,
+            AdCredit.created_at <= end_date
+        ).group_by(func.date(AdCredit.created_at)).all()
+
+        revenue_by_day = {}
+        for day, revenue in daily_career:
+            revenue_by_day[str(day)] = float(revenue or 0)
+        for day, revenue in daily_ads:
+            key = str(day)
+            revenue_by_day[key] = revenue_by_day.get(key, 0.0) + float(revenue or 0)
+
+        # Revenue by subscription plan
+        revenue_by_plan = db.session.query(
+            CareerPaymentTransaction.plan_code,
+            func.sum(CareerPaymentTransaction.amount_rwf).label('revenue'),
+            func.count(CareerPaymentTransaction.id).label('count')
+        ).filter(
+            CareerPaymentTransaction.status == 'COMPLETED',
+            CareerPaymentTransaction.created_at >= start_date
+        ).group_by(CareerPaymentTransaction.plan_code).all()
+
+        # Top paying users
+        top_payers = db.session.query(
+            User.email,
+            func.sum(CareerPaymentTransaction.amount_rwf).label('total_paid')
+        ).join(
+            CareerPaymentTransaction, User.id == CareerPaymentTransaction.user_id
+        ).filter(
+            CareerPaymentTransaction.status == 'COMPLETED',
+            CareerPaymentTransaction.created_at >= start_date
+        ).group_by(User.id, User.email).order_by(
+            desc(func.sum(CareerPaymentTransaction.amount_rwf))
         ).limit(10).all()
-        
-        # Payment method breakdown
-        payment_methods = db.session.query(
-            Payment.payment_method,
-            func.count(Payment.id).label('count'),
-            func.sum(Payment.amount).label('revenue')
+
+        # Collections by payment provider
+        provider_totals = db.session.query(
+            CareerPaymentTransaction.provider,
+            func.count(CareerPaymentTransaction.id).label('count'),
+            func.sum(CareerPaymentTransaction.amount_rwf).label('revenue')
         ).filter(
-            and_(
-                Payment.status == 'completed',
-                Payment.created_at >= start_date
-            )
-        ).group_by(Payment.payment_method).all()
-        
+            CareerPaymentTransaction.status == 'COMPLETED',
+            CareerPaymentTransaction.created_at >= start_date
+        ).group_by(CareerPaymentTransaction.provider).all()
+
+        # Ad credit collections for the same period
+        ad_credit_total = db.session.query(
+            func.coalesce(func.sum(AdCredit.amount), 0)
+        ).filter(
+            AdCredit.transaction_type == 'PURCHASE',
+            AdCredit.created_at >= start_date
+        ).scalar() or 0
+
         analytics = {
             'daily_revenue': [
-                {'date': str(date), 'revenue': float(revenue)}
-                for date, revenue in daily_revenue
+                {'date': day, 'revenue': revenue}
+                for day, revenue in sorted(revenue_by_day.items())
             ],
             'revenue_by_purpose': [
-                {'purpose': purpose, 'revenue': float(revenue), 'count': count}
-                for purpose, revenue, count in revenue_by_purpose
-            ],
+                {'purpose': f'career_plan:{plan}', 'revenue': float(revenue or 0), 'count': count}
+                for plan, revenue, count in revenue_by_plan
+            ] + ([{
+                'purpose': 'ad_credits',
+                'revenue': float(ad_credit_total),
+                'count': None
+            }] if ad_credit_total else []),
             'top_companies': [
-                {'company': name, 'total_spent': float(total)}
-                for name, total in top_companies
+                {'company': email, 'total_spent': float(total or 0)}
+                for email, total in top_payers
             ],
             'payment_methods': [
-                {'method': method, 'count': count, 'revenue': float(revenue)}
-                for method, count, revenue in payment_methods
-            ]
+                {'method': provider, 'count': count, 'revenue': float(revenue or 0)}
+                for provider, count, revenue in provider_totals
+            ],
+            'total_collected': float(
+                sum(revenue_by_day.values())
+            )
         }
         
         return jsonify(analytics), 200
         
     except Exception as e:
-        return jsonify({'error': 'Failed to get revenue analytics', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to get revenue analytics: {str(e)}")
+        return jsonify({'error': 'Failed to get revenue analytics'}), 500
 
 @admin_bp.route('/admin/analytics/users', methods=['GET'])
 @token_required
@@ -1303,7 +1435,8 @@ def get_user_analytics(current_user):
         return jsonify(analytics), 200
         
     except Exception as e:
-        return jsonify({'error': 'Failed to get user analytics', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to get user analytics: {str(e)}")
+        return jsonify({'error': 'Failed to get user analytics'}), 500
 
 @admin_bp.route('/admin/system-health', methods=['GET'])
 @token_required
@@ -1318,7 +1451,7 @@ def get_system_health(current_user):
                 'companies': Company.query.count(),
                 'jobs': Job.query.count(),
                 'applications': Application.query.count(),
-                'payments': Payment.query.count()
+                'payments': CareerPaymentTransaction.query.count()
             },
             'active_records': {
                 'active_users': User.query.filter_by(is_active=True).count(),
@@ -1334,12 +1467,12 @@ def get_system_health(current_user):
             'new_users': User.query.filter(User.created_at >= yesterday).count(),
             'new_jobs': Job.query.filter(Job.created_at >= yesterday).count(),
             'new_applications': Application.query.filter(Application.created_at >= yesterday).count(),
-            'new_payments': Payment.query.filter(Payment.created_at >= yesterday).count()
+            'new_payments': CareerPaymentTransaction.query.filter(CareerPaymentTransaction.created_at >= yesterday).count()
         }
         
         # Error indicators
         error_indicators = {
-            'failed_payments': Payment.query.filter_by(status='failed').count(),
+            'failed_payments': CareerPaymentTransaction.query.filter_by(status='FAILED').count(),
             'inactive_users': User.query.filter_by(is_active=False).count()
         }
         
@@ -1353,7 +1486,8 @@ def get_system_health(current_user):
         return jsonify(health_data), 200
         
     except Exception as e:
-        return jsonify({'error': 'Failed to get system health', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to get system health: {str(e)}")
+        return jsonify({'error': 'Failed to get system health'}), 500
 
 # Error handlers
 @admin_bp.errorhandler(400)
@@ -1385,22 +1519,21 @@ def get_admin_profile(current_user):
     try:
         profile_data = {
             'id': current_user.id,
-            'username': current_user.username,
             'email': current_user.email,
-            'fullName': current_user.full_name or '',
+            'firstName': current_user.first_name or '',
+            'lastName': current_user.last_name or '',
+            'fullName': current_user.get_full_name(),
             'phone': getattr(current_user, 'phone', ''),
             'location': getattr(current_user, 'location', ''),
             'bio': getattr(current_user, 'bio', ''),
             'profilePicture': getattr(current_user, 'profile_picture', ''),
             'role': current_user.role,
             'createdAt': current_user.created_at.isoformat() if current_user.created_at else None,
-            'lastLogin': current_user.last_login.isoformat() if current_user.last_login else None,
-            'permissions': ['read', 'write', 'delete', 'admin'],  # Default admin permissions
-            'settings': {}
+            'lastLogin': current_user.last_login.isoformat() if current_user.last_login else None
         }
         return jsonify(profile_data), 200
-    except Exception as e:
-        return jsonify({'error': 'Failed to get admin profile', 'details': str(e)}), 500
+    except Exception:
+        return jsonify({'error': 'Failed to get admin profile'}), 500
 
 @admin_bp.route('/admin/profile', methods=['PUT'])
 @token_required
@@ -1408,33 +1541,62 @@ def get_admin_profile(current_user):
 def update_admin_profile(current_user):
     """Update admin profile"""
     try:
-        data = request.get_json()
-        
-        # Update basic profile fields
+        data = request.get_json(silent=True) or {}
+
+        if 'firstName' in data:
+            first_name = str(data['firstName']).strip()
+            if not first_name:
+                return jsonify({'error': 'First name is required'}), 400
+            current_user.first_name = first_name
+        if 'lastName' in data:
+            last_name = str(data['lastName']).strip()
+            if not last_name:
+                return jsonify({'error': 'Last name is required'}), 400
+            current_user.last_name = last_name
         if 'fullName' in data:
-            current_user.full_name = data['fullName']
+            name_parts = str(data['fullName']).strip().split(maxsplit=1)
+            if not name_parts:
+                return jsonify({'error': 'Full name is required'}), 400
+            current_user.first_name = name_parts[0]
+            current_user.last_name = name_parts[1] if len(name_parts) > 1 else ''
         if 'email' in data and data['email'] != current_user.email:
-            # Check if email is already taken
-            if User.query.filter(User.email == data['email'], User.id != current_user.id).first():
+            email = str(data['email']).strip().lower()
+            if not email:
+                return jsonify({'error': 'Email is required'}), 400
+            if User.query.filter(User.email == email, User.id != current_user.id).first():
                 return jsonify({'error': 'Email already in use'}), 400
-            current_user.email = data['email']
-        if 'username' in data and data['username'] != current_user.username:
-            # Check if username is already taken
-            if User.query.filter(User.username == data['username'], User.id != current_user.id).first():
-                return jsonify({'error': 'Username already in use'}), 400
-            current_user.username = data['username']
-        
-        # Update extended profile fields (these might need to be added to User model)
+            current_user.email = email
+
         for field in ['phone', 'location', 'bio']:
             if field in data:
-                setattr(current_user, field, data[field])
-        
+                setattr(current_user, field, str(data[field]).strip())
+
+        # Name/contact/bio feed the career memory identity block.
+        from src.services.career_agent.memory import notify_profile_changed
+        notify_profile_changed(current_user.id)
         db.session.commit()
-        return jsonify({'message': 'Profile updated successfully'}), 200
+        return jsonify({'message': 'Profile updated successfully', 'profile': get_admin_profile_payload(current_user)}), 200
         
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        return jsonify({'error': 'Failed to update profile', 'details': str(e)}), 500
+        return jsonify({'error': 'Failed to update profile'}), 500
+
+
+def get_admin_profile_payload(current_user):
+    return {
+        'id': current_user.id,
+        'email': current_user.email,
+        'firstName': current_user.first_name or '',
+        'lastName': current_user.last_name or '',
+        'fullName': current_user.get_full_name(),
+        'phone': current_user.phone or '',
+        'location': current_user.location or '',
+        'bio': current_user.bio or '',
+        'profilePicture': current_user.profile_picture or '',
+        'role': current_user.role,
+        'createdAt': current_user.created_at.isoformat() if current_user.created_at else None,
+        'lastLogin': current_user.last_login.isoformat() if current_user.last_login else None,
+    }
 
 @admin_bp.route('/admin/upload-avatar', methods=['POST'])
 @token_required
@@ -1446,21 +1608,31 @@ def upload_admin_avatar(current_user):
             return jsonify({'error': 'No file provided'}), 400
         
         file = request.files['avatar']
-        if file.filename == '':
+        if not file or not file.filename:
             return jsonify({'error': 'No file selected'}), 400
-        
-        # For now, return a mock URL (implement actual file upload logic)
-        avatar_url = f'/api/uploads/avatars/admin_{current_user.id}_{datetime.utcnow().timestamp()}.jpg'
-        
-        # Update user profile picture
+
+        allowed_mime_types = {'image/png', 'image/jpeg', 'image/webp', 'image/gif'}
+        if file.mimetype not in allowed_mime_types:
+            return jsonify({'error': 'Unsupported image type'}), 400
+
+        file.seek(0, 2)
+        size = file.tell()
+        file.seek(0)
+        if size > 5 * 1024 * 1024:
+            return jsonify({'error': 'Image too large. Maximum size is 5MB'}), 400
+
+        upload_result = upload_user_profile_image(file, current_user.id)
+        avatar_url = upload_result['url']
         current_user.profile_picture = avatar_url
         db.session.commit()
         
-        return jsonify({'url': avatar_url}), 200
-        
-    except Exception as e:
+        return jsonify({'url': avatar_url, 'message': 'Avatar updated successfully'}), 200
+    except VercelBlobStorageError as exc:
         db.session.rollback()
-        return jsonify({'error': 'Failed to upload avatar', 'details': str(e)}), 500
+        return jsonify({'error': 'Avatar upload is unavailable', 'details': str(exc)}), 502
+    except Exception:
+        db.session.rollback()
+        return jsonify({'error': 'Failed to upload avatar'}), 500
 
 @admin_bp.route('/admin/stats', methods=['GET'])
 @token_required
@@ -1469,201 +1641,63 @@ def get_admin_stats(current_user):
     """Get admin statistics"""
     try:
         stats = {
-            'totalActions': 1247,  # Mock data - implement actual tracking
+            'totalUsers': User.query.count(),
             'activeUsers': User.query.filter_by(is_active=True).count(),
-            'totalLogins': 156,  # Mock data - implement login tracking
-            'lastActivity': datetime.utcnow().isoformat(),
-            'systemHealth': 'healthy'
+            'totalJobs': Job.query.count(),
+            'activeJobs': Job.query.filter_by(status='published', is_active=True).count(),
+            'totalApplications': Application.query.count(),
+            'totalCompanies': Company.query.count()
         }
         return jsonify(stats), 200
-    except Exception as e:
-        return jsonify({'error': 'Failed to get admin stats', 'details': str(e)}), 500
-
-@admin_bp.route('/admin/activity-log', methods=['GET'])
-@token_required
-@role_required('admin')
-def get_admin_activity_log(current_user):
-    """Get admin activity log"""
-    try:
-        # Mock activity log - implement actual audit logging
-        activities = [
-            {
-                'id': 1,
-                'action': 'User management update',
-                'timestamp': (datetime.utcnow() - timedelta(hours=1)).isoformat(),
-                'type': 'update'
-            },
-            {
-                'id': 2,
-                'action': 'System health check',
-                'timestamp': (datetime.utcnow() - timedelta(hours=2)).isoformat(),
-                'type': 'system'
-            },
-            {
-                'id': 3,
-                'action': 'Job approval',
-                'timestamp': (datetime.utcnow() - timedelta(hours=3)).isoformat(),
-                'type': 'approval'
-            },
-            {
-                'id': 4,
-                'action': 'Company verification',
-                'timestamp': (datetime.utcnow() - timedelta(hours=4)).isoformat(),
-                'type': 'verification'
-            },
-            {
-                'id': 5,
-                'action': 'Revenue analytics review',
-                'timestamp': (datetime.utcnow() - timedelta(hours=5)).isoformat(),
-                'type': 'analytics'
-            }
-        ]
-        return jsonify(activities), 200
-    except Exception as e:
-        return jsonify({'error': 'Failed to get activity log', 'details': str(e)}), 500
-
-# Admin Settings Management
-@admin_bp.route('/admin/settings/<setting_type>', methods=['GET'])
-@token_required
-@role_required('admin')
-def get_admin_settings(current_user, setting_type):
-    """Get admin settings by type"""
-    try:
-        # Mock settings - implement actual settings storage
-        settings_data = {
-            'system': {
-                'siteName': 'TalentSphere',
-                'siteDescription': 'Premier job portal connecting talent with opportunities',
-                'maintenanceMode': False,
-                'registrationEnabled': True,
-                'emailVerificationRequired': True,
-                'maxFileUploadSize': 10,
-                'sessionTimeout': 30,
-                'passwordMinLength': 8,
-                'enableTwoFactor': False,
-                'apiRateLimit': 1000,
-                'enableAnalytics': True,
-                'enableNotifications': True
-            },
-            'email': {
-                'smtpHost': '',
-                'smtpPort': 587,
-                'smtpUsername': '',
-                'smtpPassword': '',
-                'smtpSecure': True,
-                'fromEmail': 'noreply@talentsphere.com',
-                'fromName': 'TalentSphere',
-                'enableWelcomeEmail': True,
-                'enableJobAlerts': True,
-                'enableSystemAlerts': True
-            },
-            'security': {
-                'enableBruteForceProtection': True,
-                'maxLoginAttempts': 5,
-                'lockoutDuration': 15,
-                'enableCaptcha': False,
-                'enableIPWhitelist': False,
-                'ipWhitelist': [],
-                'enableSSL': True,
-                'enableCSRF': True,
-                'enableRateLimit': True,
-                'apiKey': 'ts_demo_key_123456789',
-                'jwtSecret': '',
-                'enableAuditLog': True
-            },
-            'database': {
-                'host': 'localhost',
-                'port': 5432,
-                'name': 'talentsphere',
-                'username': 'admin',
-                'password': '',
-                'maxConnections': 100,
-                'connectionTimeout': 30,
-                'enableBackup': True,
-                'backupFrequency': 'daily',
-                'backupRetention': 30,
-                'lastBackup': None
-            }
-        }
-        
-        if setting_type in settings_data:
-            return jsonify(settings_data[setting_type]), 200
-        else:
-            return jsonify({'error': 'Invalid settings type'}), 400
-            
-    except Exception as e:
-        return jsonify({'error': f'Failed to get {setting_type} settings', 'details': str(e)}), 500
-
-@admin_bp.route('/admin/settings/<setting_type>', methods=['PUT'])
-@token_required
-@role_required('admin')
-def update_admin_settings(current_user, setting_type):
-    """Update admin settings by type"""
-    try:
-        data = request.get_json()
-        
-        # Mock settings update - implement actual settings storage
-        # In a real implementation, you would store these in a settings table or configuration file
-        
-        return jsonify({'message': f'{setting_type.capitalize()} settings updated successfully'}), 200
-        
-    except Exception as e:
-        return jsonify({'error': f'Failed to update {setting_type} settings', 'details': str(e)}), 500
-
-@admin_bp.route('/admin/settings/email/test', methods=['POST'])
-@token_required
-@role_required('admin')
-def test_email_settings(current_user):
-    """Test email configuration"""
-    try:
-        # Mock email test - implement actual email sending test
-        return jsonify({'message': 'Email test successful'}), 200
-    except Exception as e:
-        return jsonify({'error': 'Email test failed', 'details': str(e)}), 500
-
-@admin_bp.route('/admin/database/backup', methods=['POST'])
-@token_required
-@role_required('admin')
-def backup_database(current_user):
-    """Perform database backup"""
-    try:
-        # Mock database backup - implement actual backup logic
-        return jsonify({'message': 'Database backup started'}), 200
-    except Exception as e:
-        return jsonify({'error': 'Database backup failed', 'details': str(e)}), 500
-
-@admin_bp.route('/admin/system/clear-cache', methods=['POST'])
-@token_required
-@role_required('admin')
-def clear_system_cache(current_user):
-    """Clear system cache"""
-    try:
-        # Mock cache clearing - implement actual cache clearing logic
-        return jsonify({'message': 'System cache cleared'}), 200
-    except Exception as e:
-        return jsonify({'error': 'Failed to clear cache', 'details': str(e)}), 500
+    except Exception:
+        return jsonify({'error': 'Failed to get admin stats'}), 500
 
 @admin_bp.route('/admin/system/health', methods=['GET'])
 @token_required
 @role_required('admin')
 def get_detailed_system_health(current_user):
-    """Get detailed system health metrics"""
+    """Return verified health, configuration, and aggregate platform metrics."""
     try:
+        started_at = time.perf_counter()
+        db.session.execute(db.text('SELECT 1'))
+        db.session.commit()
+        response_time_ms = round((time.perf_counter() - started_at) * 1000, 2)
+
+        try:
+            from src.utils.cache_middleware import advanced_cache
+            cache_enabled = bool(advanced_cache.enabled)
+        except Exception:
+            cache_enabled = False
+
         health_data = {
             'status': 'healthy',
-            'uptime': '99.9%',
-            'responseTime': '120ms',
-            'databaseStatus': 'connected',
-            'memoryUsage': 65,
-            'diskUsage': 42,
-            'cpuUsage': 23,
-            'activeConnections': 45,
+            'timestamp': datetime.utcnow().isoformat(),
+            'uptimeSeconds': round(time.time() - _PROCESS_STARTED_AT, 2),
+            'database': {
+                'status': 'connected',
+                'dialect': db.engine.dialect.name,
+                'responseTimeMs': response_time_ms
+            },
+            'cache': {'enabled': cache_enabled},
+            'configuration': {
+                'environment': current_app.config.get('FLASK_ENV', 'unknown'),
+                'jwtExpirySeconds': current_app.config.get('JWT_ACCESS_TOKEN_EXPIRES'),
+                'maxImageUploadBytes': 5 * 1024 * 1024,
+                'blobStorageConfigured': bool(os.getenv('VERCEL_BLOB_READ_WRITE_TOKEN')),
+                'emailConfigured': bool(
+                    os.getenv('BREVO_API_KEY')
+                    or (os.getenv('SENDER_EMAIL') and os.getenv('SENDER_PASSWORD'))
+                )
+            },
             'totalUsers': User.query.count(),
-            'activeUsers': User.query.filter_by(is_active=True).count()
+            'activeUsers': User.query.filter_by(is_active=True).count(),
+            'totalJobs': Job.query.count(),
+            'totalApplications': Application.query.count(),
+            'totalCompanies': Company.query.count()
         }
         return jsonify(health_data), 200
-    except Exception as e:
-        return jsonify({'error': 'Failed to get system health', 'details': str(e)}), 500
+    except Exception:
+        return jsonify({'error': 'System health check failed'}), 503
 
 
 # ============================================================================
@@ -1761,7 +1795,8 @@ def get_job_expiration_stats(current_user):
         return jsonify(stats), 200
         
     except Exception as e:
-        return jsonify({'error': 'Failed to get job expiration stats', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to get job expiration stats: {str(e)}")
+        return jsonify({'error': 'Failed to get job expiration stats'}), 500
 
 
 @admin_bp.route('/admin/jobs/cleanup', methods=['POST'])
@@ -1784,7 +1819,8 @@ def manual_job_cleanup(current_user):
             }), 500
             
     except Exception as e:
-        return jsonify({'error': 'Failed to run job cleanup', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to run job cleanup: {str(e)}")
+        return jsonify({'error': 'Failed to run job cleanup'}), 500
 
 
 @admin_bp.route('/admin/notifications/send-morning-update', methods=['POST'])
@@ -1802,9 +1838,9 @@ def send_morning_update_to_all(current_user):
         }), 200
             
     except Exception as e:
+        current_app.logger.error(f"Failed to send morning update: {str(e)}")
         return jsonify({
-            'error': 'Failed to send morning update',
-            'details': str(e)
+            'error': 'Failed to send morning update'
         }), 500
 
 
@@ -1823,9 +1859,9 @@ def send_weekly_digest_to_all(current_user):
         }), 200
             
     except Exception as e:
+        current_app.logger.error(f"Failed to send weekly digest: {str(e)}")
         return jsonify({
-            'error': 'Failed to send weekly digest',
-            'details': str(e)
+            'error': 'Failed to send weekly digest'
         }), 500
 
 
@@ -1868,7 +1904,8 @@ def manage_scheduler_config(current_user):
             }), 200
             
     except Exception as e:
-        return jsonify({'error': 'Failed to manage scheduler config', 'details': str(e)}), 500
+        current_app.logger.error(f"Failed to manage scheduler config: {str(e)}")
+        return jsonify({'error': 'Failed to manage scheduler config'}), 500
 
 
 @admin_bp.route('/admin/jobs/<int:job_id>/extend-expiry', methods=['POST'])
@@ -1910,6 +1947,7 @@ def extend_job_expiry(current_user, job_id):
         
     except Exception as e:
         db.session.rollback()
+        current_app.logger.error(f"Failed to extend job expiry: {str(e)}")
         return jsonify({'error': 'Failed to extend job expiry', 'details': str(e)}), 500
 
 
@@ -1980,5 +2018,6 @@ def update_report(current_user, report_id):
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': 'Failed to update report', 'details': str(e)}), 500
+
 
 

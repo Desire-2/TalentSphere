@@ -1,10 +1,11 @@
 """
-Enhanced Email Notification Service for TalentSphere
+Enhanced Email Notification Service for AfriTech Opportunities
 Provides comprehensive email delivery with templates, tracking, and batching
 """
 
 import os
 import json
+import re
 import requests
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional, Any
@@ -34,6 +35,7 @@ class NotificationType(Enum):
     DEADLINE_REMINDER = "deadline_reminder"
     DIGEST = "digest"
     WELCOME = "welcome"
+    CAREER_AGENT = "career_agent"
 
 
 @dataclass
@@ -69,7 +71,7 @@ class EmailService:
         self.frontend_url = (
             os.getenv('FRONTEND_URL')
             or os.getenv('SITE_URL')
-            or 'https://talentsphere.com'
+            or 'https://jobs.afritechbridge.online'
         ).rstrip('/')
         
         # Setup logging
@@ -125,13 +127,13 @@ class EmailService:
                 variables=['position', 'company_name', 'deadline_date', 'user_name', 'job_url', 'unsubscribe_url', 'preferences_url']
             ),
             'system': EmailTemplate(
-                subject="� TalentSphere: {notification_title}",
+                subject="� AfriTech Opportunities: {notification_title}",
                 html_body=self._load_html_template('email_system.html'),
                 text_body=self._get_system_notification_text(),
                 variables=['notification_title', 'notification_type', 'icon', 'message', 'action_url', 'action_text', 'percentage', 'missing_sections', 'stats', 'recommendations', 'unsubscribe_url', 'preferences_url']
             ),
             'welcome': EmailTemplate(
-                subject="🎉 Welcome to TalentSphere, {user_name}!",
+                subject="🎉 Welcome to AfriTech Opportunities, {user_name}!",
                 html_body=self._load_html_template('email_welcome.html'),
                 text_body=self._get_welcome_text(),
                 variables=['user_name', 'profile_url', 'jobs_url', 'unsubscribe_url', 'preferences_url']
@@ -149,10 +151,16 @@ class EmailService:
                 variables=['job_title', 'company_name', 'job_url', 'user_name', 'location', 'employment_type', 'salary_range', 'unsubscribe_url', 'preferences_url']
             ),
             'password_reset': EmailTemplate(
-                subject="Reset Your TalentSphere Password",
+                subject="Reset Your AfriTech Opportunities Password",
                 html_body=self._get_password_reset_html(),
                 text_body=self._get_password_reset_text(),
                 variables=['user_name', 'reset_url']
+            ),
+            'weekly_digest': EmailTemplate(
+                subject="📊 Your Weekly Job Activity Digest",
+                html_body=self._get_weekly_digest_html(),
+                text_body=self._get_weekly_digest_text(),
+                variables=['user_name', 'new_jobs_count', 'applications_count', 'messages_count', 'jobs_list', 'dashboard_url']
             )
         }
     
@@ -165,13 +173,32 @@ class EmailService:
             
             template = self.templates.get(notification.template_name)
             if not template:
+                # Queued rows may still carry a retired template name from
+                # before the keys were normalized; dropping the email would
+                # silently swallow the notification, so render it with the
+                # generic system template instead.
+                self.logger.warning(
+                    "Unknown email template '%s'; falling back to 'system'",
+                    notification.template_name,
+                )
+                template = self.templates.get('system')
+            if not template:
                 self.logger.error(f"Template '{notification.template_name}' not found")
                 return False
             
             # Render email content
-            subject = self._render_template(notification.subject, notification.variables)
-            html_body = self._render_template(template.html_body, notification.variables)
-            text_body = self._render_template(template.text_body, notification.variables)
+            variables = dict(notification.variables or {})
+            # System-template bodies address {{notification_title}} and the
+            # CTA pair; queue paths pass the same text as `title`/subject and
+            # often omit the link entirely.
+            variables.setdefault(
+                'notification_title', variables.get('title') or notification.subject or ''
+            )
+            variables.setdefault('action_url', f"{self.frontend_url}/notifications")
+            variables.setdefault('action_text', 'View Notification')
+            subject = self._render_template(notification.subject, variables)
+            html_body = self._render_template(template.html_body, variables)
+            text_body = self._render_template(template.text_body, variables)
             
             # Send via Brevo API
             success = self._send_brevo_email(
@@ -254,14 +281,28 @@ class EmailService:
             self.logger.error(f"Error sending digest email: {str(e)}")
             return False
     
-    def create_and_send_notification(self, user_id: int, notification_type: NotificationType, 
+    def create_and_send_notification(self, user_id: int, notification_type,
                                    title: str, message: str, variables: Dict[str, Any] = None,
                                    send_email: bool = True, priority: EmailPriority = EmailPriority.NORMAL) -> bool:
-        """Create in-app notification and optionally send email"""
+        """Create in-app notification and optionally send email.
+
+        Runs inside a SAVEPOINT so a failure here can never roll back the
+        caller's transaction (previously a notification error destroyed data
+        the caller had already flushed, e.g. a submitted application).
+        """
+        # Accept plain strings from callers; coerce instead of crashing later.
+        if isinstance(notification_type, str):
+            try:
+                notification_type = NotificationType(notification_type)
+            except ValueError:
+                notification_type = NotificationType.SYSTEM
+
+        nested = db.session.begin_nested()
         try:
             from src.models.user import User
             user = User.query.get(user_id)
             if not user:
+                nested.rollback()
                 return False
             
             # Create in-app notification
@@ -272,7 +313,9 @@ class EmailService:
                 notification_type=notification_type.value,
                 priority=priority.value,
                 send_email=send_email,
-                data=json.dumps(variables) if variables else None
+                data=json.dumps(variables) if variables else None,
+                action_url=(variables or {}).get("action_url"),
+                action_text=(variables or {}).get("action_text"),
             )
             
             db.session.add(notification)
@@ -283,15 +326,16 @@ class EmailService:
                 template_map = {
                     NotificationType.JOB_ALERT: 'job_alert',
                     NotificationType.APPLICATION_STATUS: 'application_status',
-                    NotificationType.MESSAGE: 'message_notification',
+                    NotificationType.MESSAGE: 'message',
                     NotificationType.INTERVIEW_REMINDER: 'interview_reminder',
                     NotificationType.DEADLINE_REMINDER: 'deadline_reminder',
                     NotificationType.COMPANY_UPDATE: 'company_update',
-                    NotificationType.SYSTEM: 'system_notification',
-                    NotificationType.WELCOME: 'welcome'
+                    NotificationType.SYSTEM: 'system',
+                    NotificationType.WELCOME: 'welcome',
+                    NotificationType.CAREER_AGENT: 'system'
                 }
                 
-                template_name = template_map.get(notification_type, 'system_notification')
+                template_name = template_map.get(notification_type, 'system')
                 
                 email_notification = EmailNotification(
                     recipient_email=user.email,
@@ -310,25 +354,26 @@ class EmailService:
                 if email_success:
                     notification.mark_as_sent()
             
-            db.session.commit()
+            nested.commit()  # release savepoint; caller still owns the transaction
             return True
             
         except Exception as e:
-            db.session.rollback()
+            nested.rollback()  # undo ONLY the notification work, never the caller's data
             self.logger.error(f"Error creating and sending notification: {str(e)}")
             return False
     
     def _should_send_email(self, user, notification_type: NotificationType) -> bool:
-        """Check if user wants to receive email for this notification type"""
-        # TODO: Implement user preferences check
-        # For now, return True for important notifications
-        important_types = [
-            NotificationType.APPLICATION_STATUS,
-            NotificationType.INTERVIEW_REMINDER,
-            NotificationType.DEADLINE_REMINDER,
-            NotificationType.WELCOME
-        ]
-        return notification_type in important_types
+        """Check persisted user preferences for this notification type."""
+        from src.models.notification_preferences import NotificationPreference
+
+        preferences = NotificationPreference.get_or_create_for_user(user.id)
+        if not preferences.email_enabled:
+            return False
+        if notification_type == NotificationType.WELCOME:
+            return preferences.system_notifications_email
+        if notification_type == NotificationType.DIGEST:
+            return preferences.weekly_digest_enabled
+        return preferences.get_email_preference(notification_type.value)
     
     def _send_brevo_email(self, recipient_email: str, recipient_name: str,
                            subject: str, html_body: str, text_body: str) -> bool:
@@ -384,13 +429,108 @@ class EmailService:
         except Exception as e:
             self.logger.error(f"Error updating notification status: {str(e)}")
     
+    # Mustache-style placeholders used by the HTML files in src/templates.
+    _SECTION_OPEN_RE = re.compile(r"\{\{#([a-zA-Z_][a-zA-Z_0-9_]*)\}\}")
+    _SECTION_TAG_RE = re.compile(r"\{\{([#/])([a-zA-Z_][a-zA-Z_0-9_]*)\}\}")
+    _MUSTACHE_VAR_RE = re.compile(r"\{\{&?([a-zA-Z_][a-zA-Z_0-9_]*)\}\}")
+    _MUSTACHE_DOT_RE = re.compile(r"\{\{\.\}\}")
+
+    @classmethod
+    def _expand_mustache(cls, template: str, scope: Dict[str, Any]) -> str:
+        """Expand ``{{#section}}...{{/section}}`` blocks and ``{{name}}`` vars.
+
+        Sections nest and resolve against the current scope: a falsy value
+        drops the whole block (nested sections included), a list repeats the
+        block once per item with the item merged into scope (``{{.}}``
+        addresses the item itself), and any other truthy value pushes itself
+        onto the scope. Unknown ``{{name}}`` placeholders render empty so a
+        literal ``{{tag}}`` never reaches the recipient.
+        """
+        open_match = cls._SECTION_OPEN_RE.search(template)
+        if not open_match:
+            out = cls._MUSTACHE_DOT_RE.sub(str(scope.get('.', '')), template)
+
+            def _sub(match: "re.Match[str]") -> str:
+                key = match.group(1)
+                return str(scope[key]) if key in scope else ''
+
+            return cls._MUSTACHE_VAR_RE.sub(_sub, out)
+
+        key = open_match.group(1)
+        depth = 1
+        inner = None
+        close_end = None
+        for tag in cls._SECTION_TAG_RE.finditer(template, open_match.end()):
+            if tag.group(2) != key:
+                continue
+            if tag.group(1) == '#':
+                depth += 1
+            else:
+                depth -= 1
+                if depth == 0:
+                    inner = template[open_match.end():tag.start()]
+                    close_end = tag.end()
+                    break
+        if inner is None:
+            # Unbalanced section: drop the stray opening tag rather than
+            # leaking markup like {{#stats}} into the email body.
+            return (
+                cls._expand_mustache(template[:open_match.start()], scope)
+                + cls._expand_mustache(template[open_match.end():], scope)
+            )
+
+        value = scope.get(key)
+        if not value:
+            replacement = ''
+        elif isinstance(value, (list, tuple)):
+            parts = []
+            for item in value:
+                item_scope = dict(scope)
+                if isinstance(item, dict):
+                    item_scope.update(item)
+                else:
+                    item_scope['.'] = str(item)
+                parts.append(cls._expand_mustache(inner, item_scope))
+            replacement = ''.join(parts)
+        else:
+            block_scope = dict(scope)
+            if isinstance(value, dict):
+                block_scope.update(value)
+            replacement = cls._expand_mustache(inner, block_scope)
+        return (
+            cls._expand_mustache(template[:open_match.start()], scope)
+            + replacement
+            + cls._expand_mustache(template[close_end:], scope)
+        )
+
     def _render_template(self, template: str, variables: Dict[str, Any]) -> str:
-        """Render template with variables"""
+        """Render template variables without breaking CSS braces.
+
+        The HTML files in ``src/templates`` are written Mustache-style
+        (``{{var}}``, ``{{#section}}...{{/section}}``); those are expanded
+        first. Python's str.format() treats every ``{`` in inline styles as
+        a format field, so the legacy pass uses a narrow ``{identifier}``
+        regex instead of ``str.format``; String.Template's ``$name`` syntax
+        is also honoured, leaving CSS intact.
+        """
         try:
-            return template.format(**variables)
-        except KeyError as e:
-            self.logger.warning(f"Missing template variable: {str(e)}")
-            return template
+            from string import Template
+
+            scope = dict(variables or {})
+            rendered = template
+            if '{{' in rendered:
+                rendered = self._expand_mustache(rendered, scope)
+            rendered = Template(rendered).safe_substitute(scope)
+            # Templates written for str.format use {placeholder} syntax.
+            if '$' not in template and '{' in rendered:
+                known = set(scope.keys())
+
+                def _replace(match: "re.Match[str]") -> str:
+                    key = match.group(1).strip()
+                    return str(scope.get(key, match.group(0))) if key in known else match.group(0)
+
+                rendered = re.sub(r"\{([a-zA-Z_][a-zA-Z_0-9_]*)\}", _replace, rendered)
+            return rendered
         except Exception as e:
             self.logger.error(f"Error rendering template: {str(e)}")
             return template
@@ -421,11 +561,11 @@ class EmailService:
         <html>
         <head>
             <meta charset="UTF-8">
-            <title>TalentSphere Notification</title>
+            <title>AfriTech Opportunities Notification</title>
         </head>
         <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-            <h1 style="color: #6366f1;">TalentSphere</h1>
-            <p>You have a new notification from TalentSphere.</p>
+            <h1 style="color: #6366f1;">AfriTech Opportunities</h1>
+            <p>You have a new notification from AfriTech Opportunities.</p>
             <p>Please visit your dashboard for more details.</p>
         </body>
         </html>
@@ -472,7 +612,7 @@ class EmailService:
     
     def _get_job_alert_text(self) -> str:
         return """
-        New Job Alert - TalentSphere
+        New Job Alert - AfriTech Opportunities
         
         Hi {user_name},
         
@@ -484,7 +624,7 @@ class EmailService:
         View the full job details at: {job_url}
         
         Best regards,
-        The TalentSphere Team
+        The AfriTech Opportunities Team
         
         Don't want to receive job alerts? Update your preferences in your account settings.
         """
@@ -530,7 +670,7 @@ class EmailService:
     
     def _get_application_status_text(self) -> str:
         return """
-        Application Update - TalentSphere
+        Application Update - AfriTech Opportunities
         
         Hi {user_name},
         
@@ -543,7 +683,7 @@ class EmailService:
         View your application details at: {application_url}
         
         Best regards,
-        The TalentSphere Team
+        The AfriTech Opportunities Team
         """
     
     def _get_message_notification_html(self) -> str:
@@ -580,7 +720,7 @@ class EmailService:
     
     def _get_message_notification_text(self) -> str:
         return """
-        New Message - TalentSphere
+        New Message - AfriTech Opportunities
         
         Hi {user_name},
         
@@ -592,7 +732,7 @@ class EmailService:
         Read the full message at: {message_url}
         
         Best regards,
-        The TalentSphere Team
+        The AfriTech Opportunities Team
         """
     
     def _get_interview_reminder_html(self) -> str:
@@ -635,7 +775,7 @@ class EmailService:
     
     def _get_interview_reminder_text(self) -> str:
         return """
-        Interview Reminder - TalentSphere
+        Interview Reminder - AfriTech Opportunities
         
         Hi {user_name},
         
@@ -651,7 +791,7 @@ class EmailService:
         Good luck with your interview!
         
         Best regards,
-        The TalentSphere Team
+        The AfriTech Opportunities Team
         """
     
     def _get_deadline_reminder_html(self) -> str:
@@ -693,7 +833,7 @@ class EmailService:
     
     def _get_deadline_reminder_text(self) -> str:
         return """
-        Application Deadline Reminder - TalentSphere
+        Application Deadline Reminder - AfriTech Opportunities
         
         Hi {user_name},
         
@@ -708,7 +848,7 @@ class EmailService:
         Don't miss this opportunity!
         
         Best regards,
-        The TalentSphere Team
+        The AfriTech Opportunities Team
         """
     
     def _get_weekly_digest_html(self) -> str:
@@ -755,7 +895,7 @@ class EmailService:
     
     def _get_weekly_digest_text(self) -> str:
         return """
-        Weekly Job Activity Digest - TalentSphere
+        Weekly Job Activity Digest - AfriTech Opportunities
         
         Hi {user_name},
         
@@ -768,7 +908,7 @@ class EmailService:
         View your full dashboard at: {dashboard_url}
         
         Best regards,
-        The TalentSphere Team
+        The AfriTech Opportunities Team
         """
     
     def _get_company_update_html(self) -> str:
@@ -805,7 +945,7 @@ class EmailService:
     
     def _get_company_update_text(self) -> str:
         return """
-        Company Update - TalentSphere
+        Company Update - AfriTech Opportunities
         
         Hi {user_name},
         
@@ -817,7 +957,7 @@ class EmailService:
         View the company page at: {company_url}
         
         Best regards,
-        The TalentSphere Team
+        The AfriTech Opportunities Team
         """
     
     def _get_system_notification_html(self) -> str:
@@ -852,7 +992,7 @@ class EmailService:
     
     def _get_system_notification_text(self) -> str:
         return """
-        System Notification - TalentSphere
+        System Notification - AfriTech Opportunities
         
         Hi {user_name},
         
@@ -862,13 +1002,13 @@ class EmailService:
         {action_text}: {action_url}
         
         Best regards,
-        The TalentSphere Team
+        The AfriTech Opportunities Team
         """
     
     def _get_welcome_text(self) -> str:
         """Welcome email text template"""
         return """
-        Welcome to TalentSphere, {user_name}!
+        Welcome to AfriTech Opportunities, {user_name}!
         
         We're thrilled to have you join our community of ambitious professionals.
         
@@ -878,13 +1018,13 @@ class EmailService:
         3. Start applying to jobs: {jobs_url}
         
         Best regards,
-        The TalentSphere Team
+        The AfriTech Opportunities Team
         """
     
     def _get_promotion_text(self) -> str:
         """Promotion email text template"""
         return """
-        Featured Job Opportunity - TalentSphere
+        Featured Job Opportunity - AfriTech Opportunities
         
         Hi {user_name},
         
@@ -899,7 +1039,7 @@ class EmailService:
         View details: {job_url}
         
         Best regards,
-        The TalentSphere Team
+        The AfriTech Opportunities Team
         """
     
     def _get_password_reset_html(self) -> str:
@@ -915,14 +1055,14 @@ class EmailService:
         <body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f5f5f5;">
             <div style="background-color: white; padding: 40px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1);">
                 <div style="text-align: center; margin-bottom: 30px;">
-                    <h1 style="color: #2563eb; margin: 0; font-size: 28px;">TalentSphere</h1>
+                    <h1 style="color: #2563eb; margin: 0; font-size: 28px;">AfriTech Opportunities</h1>
                     <p style="color: #6b7280; margin: 5px 0 0 0;">Password Reset Request</p>
                 </div>
                 
                 <div style="margin-bottom: 30px;">
                     <h2 style="color: #374151; margin-bottom: 20px;">Hello {user_name},</h2>
                     <p style="color: #6b7280; line-height: 1.6; margin-bottom: 20px;">
-                        We received a request to reset your password for your TalentSphere account. If you didn't make this request, you can safely ignore this email.
+                        We received a request to reset your password for your AfriTech Opportunities account. If you didn't make this request, you can safely ignore this email.
                     </p>
                     <p style="color: #6b7280; line-height: 1.6; margin-bottom: 30px;">
                         To reset your password, click the button below. This link will expire in 1 hour for security reasons.
@@ -950,7 +1090,7 @@ class EmailService:
                 
                 <div style="text-align: center; margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb;">
                     <p style="color: #9ca3af; font-size: 12px; margin: 0;">
-                        © 2024 TalentSphere. All rights reserved.
+                        © 2024 AfriTech Opportunities. All rights reserved.
                     </p>
                 </div>
             </div>
@@ -961,11 +1101,11 @@ class EmailService:
     def _get_password_reset_text(self) -> str:
         """Password reset email text template"""
         return """
-        Password Reset Request - TalentSphere
+        Password Reset Request - AfriTech Opportunities
         
         Hello {user_name},
         
-        We received a request to reset your password for your TalentSphere account. If you didn't make this request, you can safely ignore this email.
+        We received a request to reset your password for your AfriTech Opportunities account. If you didn't make this request, you can safely ignore this email.
         
         To reset your password, visit this link (expires in 1 hour):
         {reset_url}
@@ -973,7 +1113,7 @@ class EmailService:
         If you need help, contact our support team.
         
         Best regards,
-        The TalentSphere Team
+        The AfriTech Opportunities Team
         """
     
     def send_password_reset_email(self, user_email: str, user_name: str, reset_token: str) -> bool:
@@ -985,7 +1125,7 @@ class EmailService:
                 recipient_email=user_email,
                 recipient_name=user_name,
                 template_name='password_reset',
-                subject="Reset Your TalentSphere Password",
+                subject="Reset Your AfriTech Opportunities Password",
                 variables={
                     'user_name': user_name,
                     'reset_url': reset_url
@@ -999,6 +1139,55 @@ class EmailService:
         except Exception as e:
             self.logger.error(f"Error sending password reset email: {str(e)}")
             return False
+
+
+    def send_system_message(
+        self,
+        recipient_email: str,
+        recipient_name: str,
+        subject: str,
+        message: str,
+        action_url: Optional[str] = None,
+    ) -> bool:
+        """Send a custom system email through the configured Brevo adapter."""
+        from html import escape
+
+        notification = EmailNotification(
+            recipient_email=recipient_email,
+            recipient_name=escape(recipient_name or recipient_email),
+            template_name='system',
+            subject=subject,
+            variables={
+                'user_name': escape(recipient_name or recipient_email),
+                'title': escape(subject),
+                'message': escape(message),
+                'action_url': action_url or self.frontend_url,
+                'action_text': 'Open AfriTech Opportunities',
+            },
+            priority=EmailPriority.HIGH,
+            send_immediately=True,
+        )
+        return self.send_notification_email(notification)
+
+    def send_custom_email(
+        self,
+        recipient_email: str,
+        recipient_name: str,
+        subject: str,
+        html_body: str,
+        text_body: str,
+    ) -> bool:
+        """Send custom content through the configured Brevo adapter."""
+        if not self.brevo_api_key:
+            self.logger.warning("Email service not configured - BREVO_API_KEY missing")
+            return False
+        return self._send_brevo_email(
+            recipient_email=recipient_email,
+            recipient_name=recipient_name or recipient_email,
+            subject=subject,
+            html_body=html_body,
+            text_body=text_body,
+        )
 
 
 # Global email service instance

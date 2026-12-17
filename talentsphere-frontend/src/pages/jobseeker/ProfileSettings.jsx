@@ -73,16 +73,11 @@ const ProfileSettings = () => {
   const [securitySettings, setSecuritySettings] = useState({
     currentPassword: '',
     newPassword: '',
-    confirmPassword: '',
-    twoFactorEnabled: false
+    confirmPassword: ''
   });
 
   const [privacySettings, setPrivacySettings] = useState({
-    profileVisibility: 'public',
-    showLastActive: true,
-    allowMessages: true,
-    showContactInfo: false,
-    analyticsOptOut: false
+    profileVisibility: 'public'
   });
 
   const [notificationPreferences, setNotificationPreferences] = useState({
@@ -185,11 +180,7 @@ const ProfileSettings = () => {
       // Load privacy settings
       const jobSeekerProfile = profileResponse.job_seeker_profile || {};
       setPrivacySettings({
-        profileVisibility: jobSeekerProfile.profile_visibility || 'public',
-        showLastActive: true,
-        allowMessages: true,
-        showContactInfo: false,
-        analyticsOptOut: false
+        profileVisibility: jobSeekerProfile.profile_visibility || 'public'
       });
       
       // Load notification preferences
@@ -300,9 +291,9 @@ const ProfileSettings = () => {
       }));
       
       // Logout after 2 seconds
-      setTimeout(() => {
-        logout();
-        navigate('/login');
+      setTimeout(async () => {
+        await logout({ redirect: false });
+        navigate('/login', { replace: true });
       }, 2000);
       
     } catch (error) {
@@ -377,8 +368,7 @@ const ProfileSettings = () => {
       setMessage({ type: 'success', text: 'Account deactivated successfully. Redirecting...' });
       
       setTimeout(() => {
-        logout();
-        navigate('/');
+        void logout({ redirect: false }).then(() => navigate('/', { replace: true }));
       }, 1500);
     } catch (error) {
       console.error('Failed to deactivate account:', error);
@@ -419,8 +409,7 @@ const ProfileSettings = () => {
       setMessage({ type: 'success', text: 'Account deleted successfully. Goodbye!' });
       
       setTimeout(() => {
-        logout();
-        navigate('/');
+        void logout({ redirect: false }).then(() => navigate('/', { replace: true }));
       }, 1500);
     } catch (error) {
       console.error('Failed to delete account:', error);

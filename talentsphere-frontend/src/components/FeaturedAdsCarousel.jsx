@@ -111,8 +111,6 @@ const FeaturedAdsCarousel = () => {
     return null; // Hide carousel if no ads
   }
 
-  const currentAd = featuredAds[currentIndex];
-
   return (
     <div className="relative bg-gradient-to-br from-blue-50 to-purple-50 rounded-2xl overflow-hidden carousel-container animate-fade-in">
       {/* Main Carousel Content */}
@@ -136,11 +134,11 @@ const FeaturedAdsCarousel = () => {
                 />
                 <div className="absolute inset-0 bg-gradient-to-r from-transparent to-black/20"></div>
                 
-                {/* Featured Badge */}
+                {/* Sponsored Badge */}
                 <div className="absolute top-4 left-4">
                   <Badge className="bg-blue-600 text-white flex items-center gap-1 shadow-lg">
                     <Award className="w-3 h-3" />
-                    Featured
+                    Sponsored
                   </Badge>
                 </div>
               </div>

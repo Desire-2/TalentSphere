@@ -22,6 +22,13 @@ os.environ['CAREER_AGENT_LLM'] = 'false'
 os.environ.pop('GEMINI_API_KEY', None)
 os.environ['SECRET_KEY'] = 'integration-test-secret'
 
+# Delete any database left by a previous run *before* the app is imported.
+# The app self-heals missing tables at boot, so importing it can open a pooled
+# connection; if that file is removed afterwards SQLite keeps the stale handle
+# and every write fails with "attempt to write a readonly database".
+if os.path.exists(TEST_DB):
+    os.remove(TEST_DB)
+
 from src.main import app  # noqa: E402
 from src.models.company import Company  # noqa: E402
 from src.models.job import Job, JobCategory  # noqa: E402
@@ -37,6 +44,9 @@ def flask_app():
     app.config.update(TESTING=True)
     cv_limiter.enabled = False
     with app.app_context():
+        # Drop any pooled connection opened before the file was removed, so no
+        # connection outlives the database it points at.
+        db.engine.dispose()
         db.create_all()
         _seed()
         yield app

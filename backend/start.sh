@@ -31,10 +31,45 @@ echo "🔍 Loading environment variables..."
 if [ -f .env ]; then
     echo "📄 Found .env file, loading variables..."
     
-    # Export variables from .env (skip comments and empty lines)
-    export $(grep -v '^#' .env | grep -v '^$' | xargs)
-    
-    echo "✅ Environment variables loaded from .env"
+    # Export variables from .env (skip comments and empty lines).
+    #
+    # This used to be `export $(grep -v '^#' .env | xargs)`, which hands the
+    # file to xargs: any value containing a quote, `#`, `;` or an unbalanced
+    # quote makes xargs fail and *no* variable gets exported — the script then
+    # reports every key as "Not set" even though .env is fine. Parse line by
+    # line instead, and strip only one layer of matching quotes so values with
+    # spaces or shell metacharacters survive intact.
+    LOADED_COUNT=0
+    while IFS= read -r line || [ -n "$line" ]; do
+        line="${line%$'\r'}"                 # tolerate CRLF line endings
+        case "$line" in
+            ''|'#'*) continue ;;             # blank lines and comments
+        esac
+        line="${line#export }"               # allow an optional export prefix
+        case "$line" in
+            *=*) ;;
+            *) echo "   ⚠️  Skipping malformed .env line: ${line:0:24}…"; continue ;;
+        esac
+
+        key="${line%%=*}"
+        value="${line#*=}"
+        key="${key//[[:space:]]/}"
+        [ -n "$key" ] || continue
+
+        # Strip one layer of matching surrounding quotes, if present.
+        if [ ${#value} -ge 2 ]; then
+            first="${value:0:1}"
+            last="${value: -1}"
+            if [ "$first" = "$last" ] && { [ "$first" = '"' ] || [ "$first" = "'" ]; }; then
+                value="${value:1:${#value}-2}"
+            fi
+        fi
+
+        export "$key=$value"
+        LOADED_COUNT=$((LOADED_COUNT + 1))
+    done < .env
+
+    echo "✅ Environment variables loaded from .env ($LOADED_COUNT variables)"
 else
     echo "⚠️  .env file not found - using system environment variables only"
 fi
@@ -152,7 +187,7 @@ echo "  🌐 Environment: ${FLASK_ENV:-development}"
 # Find available port if default is in use
 if [[ -z "$PORT" ]]; then
     echo "  🔍 Finding available port..."
-    AVAILABLE_PORT=$(python find_port.py 2>/dev/null || echo "5002")
+    AVAILABLE_PORT=$(python find_port.py 2>/dev/null || echo "5001")
     export PORT=$AVAILABLE_PORT
     echo "  🚪 Port: $PORT (auto-selected)"
 else
@@ -244,7 +279,7 @@ else
             --workers "${WEB_CONCURRENCY:-${GUNICORN_WORKERS:-2}}" \
             --worker-class sync \
             --timeout 30 \
-            --keepalive 2 \
+            --keep-alive 2 \
             --max-requests 1000 \
             --max-requests-jitter 100 \
             --preload \

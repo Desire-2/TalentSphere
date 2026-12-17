@@ -68,12 +68,28 @@ Thumbs.db
 logs/
 server.log
 
-# Environment variables
+# Environment variables.
+# This repository is PUBLIC: never commit a real .env. It holds the live
+# database credentials, the JWT/Flask signing keys (which forge admin logins)
+# and paid API keys. Use backend/.env.example as the template and keep real
+# values in the deployment platform's secret store.
 .env
+.env.*
+!.env.example
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
+
+# Local databases and their backups (environment-specific binaries)
+*.db
+*.db.backup.*
+*.sqlite
+*.sqlite3
+
+# Debug/diagnostic dumps that can contain user data
+debug_responses/
+.playwright/
 
 # Build outputs
 build/
@@ -90,5 +106,9 @@ coverage/
 # yarn.lock
 # Uncomment the next line if you want to ignore pnpm-lock.yaml
 # pnpm-lock.yaml
-# Playwright CLI output (may contain credentials)
+# runtime artifacts
+backend/instance/
+
+# browser QA output (snapshots, console logs, recordings). Playwright CLI
+# output can contain credentials, so it never belongs in the repository.
 .playwright-cli/

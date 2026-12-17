@@ -1,0 +1,255 @@
+/* AfriTech Bridge career workspace design system.
+   Visual language follows the atlas.now reference (measured live):
+   near-black ink #101319, white/stone surfaces, hairline borders,
+   20px cards, pill controls, Inter / Inter Tight, tight display tracking.
+   Brand accents stay AfriTech: Navy #0B1C3A, Teal #3ECFB2, Orange #F07C2E. */
+
+:root {
+  --ab-navy: #0B1C3A;
+  --ab-navy-800: #122A52;
+  --ab-navy-700: #1B3A68;
+  --ab-teal: #3ECFB2;
+  --ab-teal-dark: #1F9C86;
+  --ab-teal-soft: #E7F6F2;
+  --ab-orange: #F07C2E;
+  --ab-orange-soft: #FDF0E4;
+  --ab-cream: #F6F6F4;
+  --ab-paper: #FFFFFF;
+  --ab-ink: #101319;
+  --ab-body: #3C414C;
+  --ab-muted: #5D6370;
+  --ab-line: #E8E7E3;
+  --ab-line-strong: rgba(16, 19, 25, 0.16);
+  --ab-danger: #B42318;
+  --ab-danger-soft: #FDECEA;
+  --ab-radius-sm: 10px;
+  --ab-radius: 20px;
+  --ab-radius-lg: 24px;
+  --ab-shadow-soft: 0 24px 60px -52px rgba(16, 19, 25, 0.5);
+  --ab-ease: cubic-bezier(.16, 1, .3, 1);
+}
+
+@theme {
+  --color-navy: #0B1C3A;
+  --color-teal: #3ECFB2;
+  --color-orange: #F07C2E;
+  --color-cream: #F6F6F4;
+  --color-ink: #101319;
+}
+
+.career-root {
+  background: var(--ab-cream);
+  color: var(--ab-ink);
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+.career-display {
+  font-family: 'Inter Tight', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.035em;
+  font-weight: 500;
+  color: var(--ab-ink);
+}
+
+.career-shell {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 0 32px;
+}
+
+@media (max-width: 768px) {
+  .career-shell { padding: 0 18px; }
+}
+
+.career-card {
+  background: var(--ab-paper);
+  border: 1px solid var(--ab-line);
+  border-radius: var(--ab-radius);
+}
+
+.career-card-hover {
+  transition: border-color .25s var(--ab-ease), transform .25s var(--ab-ease), box-shadow .25s var(--ab-ease);
+}
+.career-card-hover:hover {
+  border-color: #C9D2CE;
+  transform: translateY(-2px);
+  box-shadow: 0 12px 30px -24px rgba(11, 28, 58, .55);
+}
+
+.career-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px;
+  padding: 10px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background .2s var(--ab-ease), color .2s var(--ab-ease), border-color .2s var(--ab-ease), opacity .2s;
+  text-decoration: none;
+}
+.career-btn:disabled { opacity: .5; cursor: not-allowed; }
+.career-btn-primary { background: var(--ab-navy); color: #fff; }
+.career-btn-primary:hover:not(:disabled) { background: var(--ab-navy-700); }
+.career-btn-teal { background: var(--ab-teal); color: var(--ab-navy); }
+.career-btn-teal:hover:not(:disabled) { background: #56D9BF; }
+.career-btn-outline { background: transparent; color: var(--ab-navy); border-color: #C9D2D8; }
+.career-btn-outline:hover:not(:disabled) { border-color: var(--ab-navy); background: #fff; }
+.career-btn-ghost { background: transparent; color: var(--ab-muted); }
+.career-btn-ghost:hover:not(:disabled) { color: var(--ab-navy); background: #EDEBE7; }
+.career-btn-danger { background: var(--ab-danger-soft); color: var(--ab-danger); }
+.career-btn-sm { padding: 7px 14px; font-size: 13px; }
+
+.career-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 12px;
+  font-weight: 500;
+  background: #EFEDEA;
+  color: var(--ab-muted);
+  border: 1px solid transparent;
+}
+.career-chip-teal { background: var(--ab-teal-soft); color: #12735F; }
+.career-chip-orange { background: var(--ab-orange-soft); color: #A04E12; }
+.career-chip-navy { background: #E8EDF5; color: var(--ab-navy); }
+.career-chip-danger { background: var(--ab-danger-soft); color: var(--ab-danger); }
+.career-chip-outline { background: transparent; border-color: var(--ab-line); }
+
+.career-input, .career-select, .career-textarea {
+  width: 100%;
+  background: #fff;
+  border: 1px solid #D8D5CF;
+  border-radius: 12px;
+  padding: 11px 14px;
+  font-size: 14px;
+  color: var(--ab-ink);
+  outline: none;
+  transition: border-color .2s, box-shadow .2s;
+}
+.career-input:focus, .career-select:focus, .career-textarea:focus {
+  border-color: var(--ab-teal-dark);
+  box-shadow: 0 0 0 3px rgba(62, 207, 178, .22);
+}
+.career-textarea { min-height: 120px; resize: vertical; line-height: 1.6; }
+.career-label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 7px; color: var(--ab-navy); }
+.career-help { font-size: 12px; color: var(--ab-muted); margin-top: 6px; line-height: 1.5; }
+
+.career-sidebar {
+  background: var(--ab-navy);
+  color: #D7E1EE;
+}
+.career-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #AFC0D6;
+  text-decoration: none;
+  transition: background .2s, color .2s;
+}
+.career-nav-item:hover { background: rgba(255,255,255,.06); color: #fff; }
+.career-nav-item.active { background: rgba(62,207,178,.14); color: var(--ab-teal); }
+
+.career-section-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ab-muted);
+}
+
+.career-match-ring {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  font-weight: 700;
+  font-size: 15px;
+  background: var(--ab-teal-soft);
+  border: 1px solid #B9E8DC;
+  color: var(--ab-navy);
+  flex-shrink: 0;
+}
+.career-match-ring.is-ineligible { background: var(--ab-danger-soft); border-color: #F3C7C1; color: var(--ab-danger); }
+.career-match-ring.is-unknown { background: #EFEDEA; border-color: var(--ab-line); color: var(--ab-muted); }
+
+.career-timeline { position: relative; padding-left: 24px; }
+.career-timeline::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  bottom: 6px;
+  width: 1px;
+  background: var(--ab-line);
+}
+.career-timeline-item { position: relative; padding-bottom: 20px; }
+.career-timeline-item::before {
+  content: '';
+  position: absolute;
+  left: -22px;
+  top: 5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ab-teal);
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px var(--ab-line);
+}
+
+.career-chat-scroll { scrollbar-width: thin; scrollbar-color: #CFCCC5 transparent; }
+.career-chat-scroll::-webkit-scrollbar { width: 6px; }
+.career-chat-scroll::-webkit-scrollbar-thumb { background: #CFCCC5; border-radius: 99px; }
+
+.career-bubble-user {
+  background: var(--ab-navy);
+  color: #fff;
+  border-radius: 18px 18px 4px 18px;
+}
+.career-bubble-agent {
+  background: #fff;
+  border: 1px solid var(--ab-line);
+  border-radius: 18px 18px 18px 4px;
+}
+
+.career-prose { font-size: 15px; line-height: 1.75; color: #33404F; }
+.career-prose h1, .career-prose h2, .career-prose h3 { color: var(--ab-navy); font-family: 'Inter Tight', 'Inter', sans-serif; letter-spacing: -.02em; margin: 22px 0 8px; }
+.career-prose h1 { font-size: 24px; }
+.career-prose h2 { font-size: 19px; }
+.career-prose h3 { font-size: 16px; }
+.career-prose p { margin: 0 0 12px; }
+.career-prose ul { margin: 0 0 14px 20px; list-style: disc; }
+.career-prose a { color: var(--ab-teal-dark); text-decoration: underline; }
+
+.career-doc-preview h1 { font-size: 26px; margin-bottom: 4px; }
+.career-doc-preview h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .1em; border-bottom: 1px solid var(--ab-line); padding-bottom: 6px; margin-top: 24px; }
+.career-doc-preview h3 { font-size: 15px; margin: 12px 0 2px; }
+.career-doc-preview .contact, .career-doc-preview .meta { color: var(--ab-muted); font-size: 12px; }
+.career-doc-preview .item { margin-bottom: 14px; }
+
+.career-skeleton {
+  background: linear-gradient(90deg, #EDEAE5 25%, #F6F3EF 50%, #EDEAE5 75%);
+  background-size: 200% 100%;
+  animation: career-shimmer 1.4s infinite;
+  border-radius: 8px;
+}
+@keyframes career-shimmer { to { background-position: -200% 0; } }
+
+.career-fade-in { animation: career-fade .45s var(--ab-ease) both; }
+@keyframes career-fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+@media print {
+  .career-no-print { display: none !important; }
+}

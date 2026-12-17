@@ -5,6 +5,7 @@ import jwt
 import re
 import uuid
 import os
+import json
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
@@ -1101,15 +1102,25 @@ def update_profile(current_user):
             
             # Update job seeker specific fields
             profile_fields = [
+                'professional_title', 'professional_summary', 'career_level',
                 'resume_url', 'portfolio_url', 'linkedin_url', 'github_url',
                 'desired_position', 'desired_salary_min', 'desired_salary_max',
-                'preferred_location', 'job_type_preference', 'availability',
-                'years_of_experience', 'skills', 'education_level', 'certifications',
+                'salary_currency', 'preferred_location', 'preferred_locations',
+                'job_type_preference', 'job_types', 'availability', 'notice_period',
+                'years_of_experience', 'skills', 'technical_skills', 'soft_skills',
+                'education_level', 'certifications', 'work_authorization',
                 'profile_visibility', 'open_to_opportunities'
             ]
+            json_profile_fields = {
+                'skills', 'technical_skills', 'soft_skills', 'certifications',
+                'preferred_locations', 'job_types',
+            }
             for field in profile_fields:
                 if field in data:
-                    setattr(profile, field, data[field])
+                    value = data[field]
+                    if field in json_profile_fields and isinstance(value, (list, dict)):
+                        value = json.dumps(value)
+                    setattr(profile, field, value)
         
         elif current_user.role == 'employer':
             profile = current_user.employer_profile

@@ -218,16 +218,32 @@ export const useApplicationManagement = () => {
   const handleScheduleInterview = useCallback(async (applicationId, interviewData) => {
     try {
       setLoading(prev => ({ ...prev, action: true }));
-      
-      await apiService.scheduleInterview(applicationId, interviewData);
+
+      const application = applications.find((app) => app.id === applicationId);
+      const interviewDate = interviewData.interview_date || (interviewData.interview_datetime ? interviewData.interview_datetime.slice(0, 10) : '');
+      const interviewTime = interviewData.interview_time || (interviewData.interview_datetime ? interviewData.interview_datetime.slice(11, 16) : '');
+
+      await apiService.post('/job-alerts/interview/schedule', {
+        application_id: applicationId,
+        interview_date: interviewDate,
+        interview_time: interviewTime,
+        interview_type: interviewData.interview_type || 'Video call',
+        job_title: application?.job?.title || '',
+        company_name: application?.job?.company?.name || '',
+        meeting_link: interviewData.meeting_link || '',
+        location: interviewData.location || '',
+        special_instructions: interviewData.notes || interviewData.special_instructions || '',
+        duration: interviewData.duration || '1 hour'
+      });
       
       // Update local state
       setApplications(prev => prev.map(app => 
         app.id === applicationId 
           ? { 
               ...app, 
+              status: 'interview_scheduled',
               interview_scheduled: true,
-              interview_datetime: interviewData.interview_datetime,
+              interview_datetime: interviewData.interview_datetime || `${interviewDate}T${interviewTime}`,
               updated_at: new Date().toISOString()
             }
           : app
@@ -241,7 +257,7 @@ export const useApplicationManagement = () => {
     } finally {
       setLoading(prev => ({ ...prev, action: false }));
     }
-  }, []);
+  }, [applications]);
 
   // Export applications
   const handleExport = useCallback(async () => {

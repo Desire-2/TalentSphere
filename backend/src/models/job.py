@@ -1,5 +1,224 @@
+import json
+
 from src.models.user import db
 from datetime import datetime, timedelta
+
+# Canonical opportunity taxonomy used by discovery, matching and the career agent.
+# `jobs` is the canonical table for every non-scholarship opportunity; the type
+# decides which category-specific fields are required.
+# Categories that share an existing structure map onto these types instead of
+# duplicating them (documented in docs/CAREER_PLATFORM.md): certification ->
+# training, innovation challenge -> competition, conference/professional event ->
+# event (event_category), community program -> volunteering, startup funding /
+# accelerator / incubator -> entrepreneurship, business competition ->
+# competition, graduate trainee -> graduate_program.
+OPPORTUNITY_TYPES = (
+    'full_time_job',
+    'part_time_job',
+    'remote_job',
+    'contract_job',
+    'temporary_job',
+    'internship',
+    'apprenticeship',
+    'graduate_program',
+    'freelance',
+    'fellowship',
+    'grant',
+    'training',
+    'research',
+    'mentorship',
+    'exchange_program',
+    'entrepreneurship',
+    'competition',
+    'hackathon',
+    'award',
+    'event',
+    'volunteering',
+    'tender',
+    'partnership',
+    'other',
+)
+
+OPPORTUNITY_TYPE_LABELS = {
+    'full_time_job': 'Full-time job',
+    'part_time_job': 'Part-time job',
+    'remote_job': 'Remote job',
+    'contract_job': 'Contract job',
+    'temporary_job': 'Temporary job',
+    'internship': 'Internship',
+    'graduate_program': 'Graduate programme',
+    'scholarship': 'Scholarship',
+    'fellowship': 'Fellowship',
+    'grant': 'Grant',
+    'competition': 'Competition',
+    'hackathon': 'Hackathon',
+    'volunteering': 'Volunteering',
+    'apprenticeship': 'Apprenticeship',
+    'freelance': 'Freelance',
+    'training': 'Professional training',
+    'entrepreneurship': 'Entrepreneurship',
+    'research': 'Research',
+    'mentorship': 'Mentorship programme',
+    'exchange_program': 'Exchange programme',
+    'award': 'Award',
+    'event': 'Event',
+    'tender': 'Tender / procurement',
+    'partnership': 'Partnership',
+    'other': 'Other opportunity',
+}
+
+# One-line presentation descriptions used by the types API, the composer and
+# the AI extraction prompt so every category explains what belongs in it.
+TYPE_DESCRIPTIONS = {
+    'full_time_job': 'Permanent full-time employment with an organisation.',
+    'part_time_job': 'Part-time employment with reduced weekly hours.',
+    'remote_job': 'Work performed remotely, possibly across time zones.',
+    'contract_job': 'Fixed-term or project-based contract work.',
+    'temporary_job': 'Time-limited or seasonal work with a defined end date.',
+    'internship': 'Structured work placement for students and recent graduates.',
+    'apprenticeship': 'Work-based training leading to a qualification or trade.',
+    'graduate_program': 'Structured entry programme for recent graduates.',
+    'freelance': 'Independent project-based work or services.',
+    'fellowship': 'Funded placement for advanced study, research or professional development.',
+    'grant': 'Funding for projects, research or organisations.',
+    'training': 'Professional training or certification programme.',
+    'research': 'Research position or opportunity with an institution.',
+    'mentorship': 'Guided development pairing participants with mentors.',
+    'exchange_program': 'Study or placement abroad with a host institution.',
+    'entrepreneurship': 'Startup funding, accelerator or incubator programme.',
+    'competition': 'Competition or innovation challenge with submissions and prizes.',
+    'hackathon': 'Time-boxed build event with teams and judging.',
+    'award': 'Recognition prize for achievement in a field.',
+    'event': 'Conference, professional event, workshop or community gathering.',
+    'volunteering': 'Voluntary work or community programme.',
+    'tender': 'Public or private procurement call for suppliers.',
+    'partnership': 'Business or organisational partnership opportunity.',
+    'other': 'Category configured by administrators that does not fit the rest.',
+    'scholarship': 'Funded study award covering tuition or living costs.',
+}
+
+# Required category fields per opportunity type. These must be present (in
+# details_json or on the parent record) before an opportunity can be published.
+OPPORTUNITY_TYPE_FIELDS = {
+    'full_time_job': ['employment_type', 'experience_level'],
+    'part_time_job': ['employment_type', 'experience_level', 'hours_per_week'],
+    'remote_job': ['timezone', 'work_mode'],
+    'contract_job': ['employment_type', 'experience_level', 'duration_months'],
+    'temporary_job': ['employment_type', 'experience_level', 'duration'],
+    'internship': ['duration_months', 'stipend', 'study_level'],
+    'graduate_program': ['programme_length_months', 'start_date', 'tracks'],
+    'fellowship': ['duration_months', 'stipend', 'focus_area'],
+    'grant': ['funding_amount', 'funding_currency', 'project_duration_months'],
+    'competition': ['prize', 'team_size', 'deadline'],
+    'hackathon': ['event_dates', 'team_size', 'prize'],
+    'volunteering': ['commitment_hours', 'duration', 'cause_area'],
+    'apprenticeship': ['duration_months', 'trade', 'qualification_awarded'],
+    'freelance': ['rate_min', 'rate_max', 'rate_currency', 'engagement_type'],
+    'training': ['provider', 'duration', 'cost', 'certification'],
+    'entrepreneurship': ['programme_type', 'funding_available', 'duration'],
+    'research': ['research_area', 'funding_amount', 'duration_months'],
+    'mentorship': ['duration'],
+    'exchange_program': ['duration'],
+    'award': ['award_category', 'eligibility'],
+    'event': ['event_dates'],
+    'tender': ['procuring_entity', 'deadline'],
+    'partnership': ['partnership_type'],
+    'other': ['opportunity_category'],
+}
+
+# Optional category fields. Employment-style types share the baseline job
+# fields; every type may add its own extras. Optional fields are validated for
+# format when present but never block saving or publishing.
+EMPLOYMENT_OPTIONAL_FIELDS = [
+    'department',
+    'responsibilities',
+    'benefits',
+    'working_hours',
+    'number_of_vacancies',
+    'required_documents',
+    'interview_process',
+]
+
+OPPORTUNITY_TYPE_OPTIONAL_FIELDS = {
+    'full_time_job': EMPLOYMENT_OPTIONAL_FIELDS,
+    'part_time_job': EMPLOYMENT_OPTIONAL_FIELDS,
+    'remote_job': EMPLOYMENT_OPTIONAL_FIELDS + ['equipment_provided'],
+    'contract_job': EMPLOYMENT_OPTIONAL_FIELDS + ['start_date', 'renewal_terms'],
+    'temporary_job': EMPLOYMENT_OPTIONAL_FIELDS + ['start_date', 'end_date'],
+    'internship': EMPLOYMENT_OPTIONAL_FIELDS + [
+        'learning_objectives', 'eligibility', 'mentorship', 'end_date',
+        'expected_commitment',
+    ],
+    'apprenticeship': EMPLOYMENT_OPTIONAL_FIELDS + [
+        'mentorship', 'start_date', 'eligibility',
+    ],
+    'graduate_program': EMPLOYMENT_OPTIONAL_FIELDS + ['entry_requirements'],
+    'freelance': EMPLOYMENT_OPTIONAL_FIELDS + ['portfolio_required', 'availability'],
+    'fellowship': [
+        'program_objectives', 'start_date', 'end_date', 'benefits',
+        'mentorship', 'selection_process', 'eligibility',
+    ],
+    'grant': [
+        'eligible_applicants', 'eligible_sectors', 'geographic_eligibility',
+        'co_financing', 'selection_criteria',
+    ],
+    'training': [
+        'modules', 'start_date', 'end_date', 'delivery_format',
+        'entry_requirements', 'scholarship_available', 'equipment_required',
+    ],
+    'research': [
+        'principal_investigator', 'research_objectives', 'deliverables',
+        'eligibility',
+    ],
+    'mentorship': ['cohort_size', 'focus_area', 'eligibility', 'commitment_hours'],
+    'exchange_program': [
+        'study_level', 'host_institution', 'destination_country',
+        'language_requirements', 'eligibility',
+    ],
+    'entrepreneurship': [
+        'funding_amount', 'funding_currency', 'start_date', 'target_stage',
+    ],
+    'competition': [
+        'theme', 'evaluation_criteria', 'stages', 'eligible_countries',
+        'individual_or_team',
+    ],
+    'hackathon': [
+        'event_format', 'venue', 'tools', 'judging_criteria', 'benefits',
+        'eligibility',
+    ],
+    'award': ['prize', 'judging_criteria', 'ceremony_date'],
+    'event': [
+        'event_category', 'venue', 'target_audience', 'registration_fee',
+        'speakers', 'benefits',
+    ],
+    'volunteering': [
+        'responsibilities', 'eligibility', 'start_date', 'benefits',
+        'expenses_covered', 'training_provided',
+    ],
+    'tender': [
+        'tender_reference', 'procurement_category', 'supplier_requirements',
+        'submission_documents', 'submission_method', 'opening_date', 'duration',
+        'estimated_value', 'estimated_value_currency', 'contact_information',
+    ],
+    'partnership': [
+        'target_partners', 'required_capabilities', 'expected_contribution',
+        'benefits', 'duration',
+    ],
+    'other': [],
+}
+
+
+def _details(value):
+    if value in (None, ''):
+        return {}
+    if isinstance(value, dict):
+        return value
+    try:
+        parsed = json.loads(value)
+        return parsed if isinstance(parsed, dict) else {}
+    except (TypeError, ValueError):
+        return {}
+
 
 class JobCategory(db.Model):
     __tablename__ = 'job_categories'
@@ -60,6 +279,13 @@ class Job(db.Model):
     external_company_logo = db.Column(db.String(255))  # External company logo URL
     job_source = db.Column(db.String(50), default='internal')  # internal, external, scraped
     source_url = db.Column(db.String(500))  # Original job posting URL for external jobs
+
+    # Unified opportunity taxonomy. Jobs are canonical for every non-scholarship
+    # opportunity type so discovery, matching and saved items share one pipeline.
+    opportunity_type = db.Column(db.String(50), default='full_time_job', index=True)
+    details_json = db.Column(db.Text)  # category-specific structured fields
+    verified_source = db.Column(db.Boolean, default=False)
+    last_verified_at = db.Column(db.DateTime)
     
     # Basic Information
     title = db.Column(db.String(500), nullable=False, index=True)
@@ -219,6 +445,11 @@ class Job(db.Model):
             'job_source': self.job_source,
             'source_url': self.source_url,
             'external_company_name': self.external_company_name,
+            'opportunity_type': self.opportunity_type or 'full_time_job',
+            'opportunity_type_label': OPPORTUNITY_TYPE_LABELS.get(self.opportunity_type or 'full_time_job', 'Opportunity'),
+            'details': _details(self.details_json),
+            'verified_source': bool(self.verified_source),
+            'last_verified_at': self.last_verified_at.isoformat() if self.last_verified_at else None,
             'company': company_info,
             'location': {
                 'type': self.location_type,

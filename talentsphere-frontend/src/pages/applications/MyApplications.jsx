@@ -311,7 +311,7 @@ const MyApplications = () => {
             </p>
             {!searchTerm && (!statusFilter || statusFilter === 'all') && (
               <Button asChild>
-                <Link to="/jobs">Browse Jobs</Link>
+                <Link to="/discover">Browse Jobs</Link>
               </Button>
             )}
           </div>

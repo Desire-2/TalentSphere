@@ -149,7 +149,7 @@ export const isPathAllowedForUser = (pathname, user) => {
   }
   
   // Allow public paths
-  const publicPaths = ['/', '/jobs', '/companies', '/scholarships'];
+  const publicPaths = ['/', '/discover', '/companies', '/career'];
   if (publicPaths.some(path => pathname === path || pathname.startsWith(path + '/'))) {
     return true;
   }

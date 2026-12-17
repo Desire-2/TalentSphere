@@ -1,8 +1,7 @@
 import React, { useEffect } from 'react';
 import { useAuthStore } from '../stores/authStore';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { Navigate, useNavigate, useLocation } from 'react-router-dom';
 import EmployerDashboard from './EmployerDashboard';
-import JobSeekerDashboard from './JobSeekerDashboard';
 
 const Dashboard = () => {
   const { user } = useAuthStore();
@@ -19,7 +18,7 @@ const Dashboard = () => {
       } else if (user?.role === 'employer') {
         navigate('/employer/dashboard', { replace: true });
       } else if (user?.role === 'job_seeker') {
-        navigate('/jobseeker/dashboard', { replace: true });
+        navigate('/career', { replace: true });
       }
     }
   }, [user?.role, navigate, location.pathname]);
@@ -31,7 +30,7 @@ const Dashboard = () => {
   }
 
   if (user?.role === 'job_seeker') {
-    return <JobSeekerDashboard />;
+    return <Navigate to="/career" replace />;
   }
 
   // For admin and external_admin, show loading while redirecting

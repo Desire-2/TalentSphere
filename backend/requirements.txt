@@ -37,11 +37,16 @@ json-repair==0.54.2
 # HTTP Requests
 requests==2.32.3
 
-# PDF Generation
+# Document & PDF Extraction
 WeasyPrint==63.0
 pdfplumber==0.11.7
 pytesseract==0.3.13
 Pillow==10.4.0  # WeasyPrint 63.0 requires Pillow<11
+# Opportunity source ingestion: HTML text extraction and scanned-PDF rendering.
+# Both are imported by the AI composer's source service, so a fresh install
+# without them fails at import time.
+beautifulsoup4==4.12.3
+pypdfium2==5.15.2
 
 # Career Agent document handling (DOCX import/export)
 python-docx==1.1.2

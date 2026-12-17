@@ -1,0 +1,576 @@
+/* Atlas-inspired AfriTech design language.
+   Reference: atlas.now — editorial type, near-black ink, white/stone surfaces,
+   hairline borders, 20px cards, pill controls, no decorative gradients.
+   Brand accents remain AfriTech: Navy #0B1C3A, Teal #1F9C86 (brand teal
+   #3ECFB2 for fills), Orange #F07C2E used sparingly. */
+
+:root {
+  --at-ink: #101319;
+  --at-ink-2: #14171f;
+  --at-ink-3: #1b1f27;
+  --at-body: #3c414c;
+  --at-muted: #5d6370;
+  --at-soft: #9aa1ac;
+  --at-paper: #ffffff;
+  --at-stone: #f6f6f4;
+  --at-stone-2: #eef0f2;
+  --at-line: rgba(16, 19, 25, 0.09);
+  --at-line-strong: rgba(16, 19, 25, 0.16);
+  --at-navy: #0b1c3a;
+  --at-teal: #1f9c86;
+  --at-teal-fill: #3ecfb2;
+  --at-teal-soft: #e7f6f2;
+  --at-orange: #f07c2e;
+  --at-orange-soft: #fdf0e4;
+  --at-danger: #b42318;
+  --at-danger-soft: #fdecea;
+  --at-r-xs: 8px;
+  --at-r-sm: 10px;
+  --at-r-md: 14px;
+  --at-r-lg: 20px;
+  --at-r-pill: 999px;
+  --at-brand-navy: #0b1c3a;
+  --at-brand-navy-hover: #132947;
+  --at-brand-teal: #3ecfb2;
+  --at-brand-teal-text: #146b5c;
+  --at-brand-orange: #f07c2e;
+  --at-brand-orange-text: #8a4a16;
+  --at-focus: #1f9c86;
+  --at-shadow-soft: 0 24px 60px -52px rgba(16, 19, 25, 0.5);
+  --at-shadow-float: 0 40px 90px -56px rgba(16, 19, 25, 0.55), 0 12px 30px -24px rgba(16, 19, 25, 0.28);
+  --at-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ------------------------------------------------------------------ */
+/* Type                                                                */
+/* ------------------------------------------------------------------ */
+
+.atlas-app,
+.atlas-ui {
+  color: var(--at-ink);
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.atlas-display {
+  font-family: 'Inter Tight', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.04;
+  color: var(--at-ink);
+}
+
+.atlas-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--at-muted);
+}
+
+.atlas-h1 {
+  font-family: 'Inter Tight', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  font-weight: 500;
+  font-size: clamp(36px, 5.4vw, 64px);
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  color: var(--at-ink);
+}
+
+.atlas-h2 {
+  font-family: 'Inter Tight', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  font-weight: 500;
+  font-size: clamp(28px, 3.4vw, 40px);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  color: var(--at-ink);
+}
+
+.atlas-h3 {
+  font-family: 'Inter Tight', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  font-weight: 500;
+  font-size: 22px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--at-ink);
+}
+
+.atlas-lede {
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--at-muted);
+}
+
+.atlas-muted { color: var(--at-muted); }
+.atlas-soft { color: var(--at-soft); }
+
+/* ------------------------------------------------------------------ */
+/* Layout                                                              */
+/* ------------------------------------------------------------------ */
+
+.atlas-shell {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding-left: 32px;
+  padding-right: 32px;
+}
+
+.atlas-shell-wide { max-width: 1440px; }
+
+@media (max-width: 768px) {
+  .atlas-shell { padding-left: 18px; padding-right: 18px; }
+}
+
+.atlas-page {
+  min-height: 100vh;
+  background: var(--at-stone);
+}
+
+.atlas-section {
+  padding-top: 72px;
+  padding-bottom: 72px;
+}
+
+@media (max-width: 768px) {
+  .atlas-section { padding-top: 48px; padding-bottom: 48px; }
+}
+
+.atlas-stack { display: flex; flex-direction: column; gap: 24px; }
+.atlas-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+.atlas-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 8px 0 26px;
+}
+
+.atlas-page-head .atlas-h1,
+.atlas-page-head .atlas-h2 { margin: 0; }
+
+/* ------------------------------------------------------------------ */
+/* Surfaces                                                            */
+/* ------------------------------------------------------------------ */
+
+.atlas-panel {
+  background: var(--at-paper);
+  border: 1px solid var(--at-line);
+  border-radius: var(--at-r-lg);
+}
+
+.atlas-panel-pad { padding: 28px; }
+
+@media (max-width: 640px) {
+  .atlas-panel-pad { padding: 20px; }
+}
+
+.atlas-panel-flat {
+  background: var(--at-stone);
+  border: 1px solid transparent;
+  border-radius: var(--at-r-lg);
+}
+
+.atlas-tile {
+  background: var(--at-paper);
+  border: 1px solid var(--at-line);
+  border-radius: var(--at-r-md);
+  padding: 20px;
+}
+
+.atlas-lift {
+  transition: transform 0.25s var(--at-ease), box-shadow 0.25s var(--at-ease), border-color 0.25s var(--at-ease);
+}
+.atlas-lift:hover {
+  transform: translateY(-2px);
+  border-color: var(--at-line-strong);
+  box-shadow: var(--at-shadow-soft);
+}
+
+.atlas-divider {
+  height: 1px;
+  background: var(--at-line);
+  border: 0;
+  margin: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Controls                                                            */
+/* ------------------------------------------------------------------ */
+
+.atlas-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border-radius: var(--at-r-pill);
+  padding: 11px 20px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.1;
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.2s var(--at-ease), color 0.2s var(--at-ease),
+    border-color 0.2s var(--at-ease), box-shadow 0.2s var(--at-ease), opacity 0.2s;
+}
+.atlas-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.atlas-btn-primary {
+  background: var(--at-ink);
+  color: #fff;
+  border-color: var(--at-ink);
+}
+.atlas-btn-primary:hover:not(:disabled) { background: var(--at-ink-3); }
+
+.atlas-btn-teal {
+  background: var(--at-teal-fill);
+  color: var(--at-navy);
+  border-color: var(--at-teal-fill);
+}
+.atlas-btn-teal:hover:not(:disabled) { background: #32c2a5; }
+
+.atlas-btn-outline {
+  background: transparent;
+  color: var(--at-ink);
+  border-color: var(--at-line-strong);
+}
+.atlas-btn-outline:hover:not(:disabled) { background: var(--at-stone); }
+
+.atlas-btn-ghost {
+  background: transparent;
+  color: var(--at-muted);
+  border-color: transparent;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+.atlas-btn-ghost:hover:not(:disabled) { color: var(--at-ink); background: var(--at-stone); }
+
+.atlas-btn-sm { padding: 8px 14px; font-size: 13px; }
+.atlas-btn-lg { padding: 14px 26px; font-size: 15px; }
+.atlas-btn-block { width: 100%; }
+
+.atlas-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--at-ink);
+  margin-bottom: 7px;
+}
+
+.atlas-input,
+.atlas-select,
+.atlas-textarea {
+  width: 100%;
+  background: var(--at-paper);
+  color: var(--at-ink);
+  border: 1px solid var(--at-line-strong);
+  border-radius: var(--at-r-sm);
+  padding: 11px 13px;
+  font-size: 14px;
+  line-height: 1.4;
+  transition: border-color 0.2s var(--at-ease), box-shadow 0.2s var(--at-ease);
+}
+.atlas-input::placeholder,
+.atlas-textarea::placeholder { color: var(--at-soft); }
+.atlas-input:focus,
+.atlas-select:focus,
+.atlas-textarea:focus {
+  outline: none;
+  border-color: var(--at-teal);
+  box-shadow: 0 0 0 3px rgba(62, 207, 178, 0.2);
+}
+.atlas-help { margin-top: 6px; font-size: 12px; line-height: 1.5; color: var(--at-muted); }
+.atlas-error { margin-top: 6px; font-size: 12px; line-height: 1.5; color: var(--at-danger); }
+
+.atlas-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--at-r-pill);
+  border: 1px solid var(--at-line-strong);
+  padding: 4px 11px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--at-body);
+  background: var(--at-paper);
+}
+.atlas-pill-teal {
+  background: var(--at-teal-soft);
+  border-color: transparent;
+  color: #146b5c;
+}
+.atlas-pill-orange {
+  background: var(--at-orange-soft);
+  border-color: transparent;
+  color: #8a4a16;
+}
+.atlas-pill-ink {
+  background: var(--at-ink);
+  border-color: var(--at-ink);
+  color: #fff;
+}
+.atlas-pill-danger {
+  background: var(--at-danger-soft);
+  border-color: transparent;
+  color: var(--at-danger);
+}
+
+.atlas-link {
+  color: var(--at-teal);
+  text-decoration: none;
+  font-weight: 500;
+}
+.atlas-link:hover { text-decoration: underline; }
+
+/* Simple data table */
+.atlas-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.atlas-table th {
+  text-align: left;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--at-muted);
+  font-weight: 600;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--at-line);
+}
+.atlas-table td {
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--at-line);
+  color: var(--at-body);
+  vertical-align: middle;
+}
+.atlas-table tr:last-child td { border-bottom: 0; }
+
+/* ------------------------------------------------------------------ */
+/* Shared top navigation                                               */
+/* ------------------------------------------------------------------ */
+
+.atlas-nav {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--at-line);
+}
+.atlas-nav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  height: 68px;
+}
+.atlas-nav-links { display: flex; align-items: center; gap: 4px; }
+.atlas-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: var(--at-r-pill);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--at-body);
+  text-decoration: none;
+  transition: background 0.2s var(--at-ease), color 0.2s var(--at-ease);
+}
+.atlas-nav-link:hover { background: var(--at-stone); color: var(--at-ink); }
+.atlas-nav-link[data-active='true'] { background: var(--at-stone); color: var(--at-ink); }
+
+.atlas-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+.atlas-wordmark-text {
+  font-family: 'Inter Tight', Inter, sans-serif;
+  font-weight: 600;
+  font-size: 17px;
+  letter-spacing: -0.03em;
+  color: var(--at-ink);
+  line-height: 1;
+}
+.atlas-wordmark-text span { color: var(--at-teal); }
+
+.atlas-footer {
+  background: var(--at-stone);
+  border-top: 1px solid var(--at-line);
+  color: var(--at-body);
+}
+.atlas-footer a { color: var(--at-body); text-decoration: none; font-size: 14px; }
+.atlas-footer a:hover { color: var(--at-ink); }
+
+/* ------------------------------------------------------------------ */
+/* Auth pages (register / password reset)                              */
+/* These pages were built with a dark inline-styled shell. This scoped */
+/* layer converts them to the light Atlas surface without changing     */
+/* their multi-step form logic.                                         */
+/* ------------------------------------------------------------------ */
+
+.atlas-auth {
+  min-height: 100vh;
+  background: var(--at-stone);
+  color: var(--at-ink);
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+.atlas-auth [style*='#0D1B2E'],
+.atlas-auth [style*='#0d1b2e'] {
+  background: transparent !important;
+}
+
+.atlas-auth :is(h1, h2, h3) {
+  font-family: 'Inter Tight', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  color: var(--at-ink) !important;
+}
+
+.atlas-auth .text-white { color: var(--at-ink) !important; }
+.atlas-auth .text-gray-300,
+.atlas-auth .text-gray-400,
+.atlas-auth .text-gray-500 { color: var(--at-muted) !important; }
+.atlas-auth .text-gray-600,
+.atlas-auth .text-gray-700,
+.atlas-auth .text-gray-800,
+.atlas-auth .text-gray-900 { color: var(--at-body) !important; }
+
+.atlas-auth [class*='border-white/'] { border-color: var(--at-line) !important; }
+.atlas-auth [class*='bg-white/5'],
+.atlas-auth [class*='bg-white/10'] { background-color: var(--at-paper) !important; }
+
+.atlas-auth [style*='rgba(255,255,255,0.05)'],
+.atlas-auth [style*='rgba(255, 255, 255, 0.05)'],
+.atlas-auth [style*='rgba(255,255,255,0.1)'],
+.atlas-auth [style*='rgba(255, 255, 255, 0.1)'] {
+  background: var(--at-paper) !important;
+  border-color: var(--at-line) !important;
+  box-shadow: none !important;
+}
+
+.atlas-auth input,
+.atlas-auth textarea,
+.atlas-auth select {
+  background: var(--at-paper) !important;
+  color: var(--at-ink) !important;
+  border-color: var(--at-line-strong) !important;
+}
+.atlas-auth input::placeholder,
+.atlas-auth textarea::placeholder { color: var(--at-soft) !important; }
+
+/* Flatten remaining decorative gradients to a single ink surface. */
+.atlas-auth [style*='linear-gradient'],
+.atlas-auth [class*='bg-gradient-to'] {
+  background-image: none !important;
+  background-color: var(--at-ink) !important;
+}
+
+.atlas-auth :is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--at-teal);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Legacy-page normalization (scoped)                                  */
+/* Keeps the 1k+ line control panels usable while aligning them with    */
+/* the Atlas language: type, surfaces, buttons and brand gradients.     */
+/* ------------------------------------------------------------------ */
+
+.atlas-legacy {
+  background: var(--at-stone);
+  color: var(--at-ink);
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+.atlas-legacy :is(h1, h2, h3) {
+  font-family: 'Inter Tight', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.025em;
+}
+
+.atlas-legacy :is(.shadow-xl, .shadow-2xl) {
+  box-shadow: var(--at-shadow-soft);
+}
+
+/* Brand gradient buttons/headers become flat, pill, ink surfaces. */
+.atlas-legacy :is(a, button)[class*='from-[#FF6B35]'],
+.atlas-legacy :is(a, button)[class*='from-[#1BA398]'],
+.atlas-legacy :is(a, button)[class*='from-[#00A19D]'],
+.atlas-legacy :is(a, button)[class*='from-[#003366]'],
+.atlas-legacy :is(a, button)[class*='from-[#0B1C3A]'],
+.atlas-legacy :is(a, button)[class*='from-[#1e3a5f]'] {
+  background-image: none !important;
+  background-color: var(--at-ink);
+  color: #fff !important;
+  border-color: transparent !important;
+  border-radius: var(--at-r-pill) !important;
+  box-shadow: none !important;
+}
+
+.atlas-legacy :is(a, button)[class*='from-[#FF6B35]']:hover,
+.atlas-legacy :is(a, button)[class*='from-[#1BA398]']:hover,
+.atlas-legacy :is(a, button)[class*='from-[#00A19D]']:hover,
+.atlas-legacy :is(a, button)[class*='from-[#003366]']:hover,
+.atlas-legacy :is(a, button)[class*='from-[#0B1C3A]']:hover,
+.atlas-legacy :is(a, button)[class*='from-[#1e3a5f]']:hover {
+  background-color: var(--at-ink-3);
+}
+
+/* Flat brand fills (nav bars, sidebars, dark panels) become ink. */
+.atlas-legacy [class*='bg-[#001F3F]'],
+.atlas-legacy [class*='bg-[#0B1C3A]'],
+.atlas-legacy [class*='bg-[#0a2847]'],
+.atlas-legacy [class*='bg-[#1e3a5f]'],
+.atlas-legacy [class*='bg-[#003366]'] {
+  background-color: var(--at-ink) !important;
+}
+
+/* Gradient text headings lose the gradient, keep ink. */
+.atlas-legacy [class*='bg-clip-text'][class*='text-transparent'] {
+  background-image: none !important;
+  -webkit-text-fill-color: currentColor;
+  color: var(--at-ink);
+}
+
+/* Old dark hero panels become flat ink with hairline edges. */
+.atlas-legacy [class*='bg-gradient-to'][class*='from-[#001F3F]'],
+.atlas-legacy [class*='bg-gradient-to'][class*='from-[#0B1C3A]'],
+.atlas-legacy [class*='bg-gradient-to'][class*='from-[#003366]'] {
+  background-image: none !important;
+  background-color: var(--at-ink) !important;
+}
+
+/* Soft tinted panels keep their tint but lose the rainbow gradient. */
+.atlas-legacy [class*='bg-gradient-to'][class*='from-orange-50'],
+.atlas-legacy [class*='bg-gradient-to'][class*='from-teal-50'],
+.atlas-legacy [class*='bg-gradient-to'][class*='from-blue-50'],
+.atlas-legacy [class*='bg-gradient-to'][class*='from-purple-50'],
+.atlas-legacy [class*='bg-gradient-to'][class*='from-red-50'] {
+  background-image: none !important;
+  background-color: var(--at-stone) !important;
+}
+
+/* Legacy cards: quieter radii and hairline borders. */
+.atlas-legacy .rounded-3xl { border-radius: var(--at-r-lg) !important; }
+.atlas-legacy .rounded-2xl { border-radius: var(--at-r-md) !important; }
+
+/* Reduce loud multi-stop text/bg brand colors inside content headings. */
+.atlas-legacy .text-\[\#FF6B35\],
+.atlas-legacy .text-\[\#1BA398\] { color: var(--at-teal) !important; }
+
+/* Keep focus rings consistent. */
+.atlas-legacy :is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--at-teal);
+  outline-offset: 2px;
+}

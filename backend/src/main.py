@@ -16,7 +16,12 @@ from src.utils.db_optimization import create_optimized_engine
 from src.models.company import Company, CompanyBenefit, CompanyTeamMember
 from src.models.job import Job, JobCategory, JobBookmark, JobAlert, JobShare
 from src.models.job_template import JobTemplate
-#from src.models.application import Application, ApplicationActivity, ApplicationQuestion, ApplicationTemplate
+from src.models.application import Application, ApplicationActivity, ApplicationQuestion, ApplicationTemplate
+from src.models.opportunity_platform import (
+    OpportunityMatch, CandidateCareerPreference, CandidateDocument,
+    ApplicationStatusEvent, Conversation, ConversationMessage, AgentRun,
+    AgentAction, CandidateEvidence, AuditLog, OpportunityReport,
+)
 #from src.models.featured_ad import FeaturedAd, FeaturedAdPackage, Payment, Subscription
 from src.models.notification import Notification, NotificationTemplate, Review, ReviewVote, Message
 from src.models.notification_preferences import NotificationPreference, NotificationDeliveryLog, NotificationQueue
@@ -30,7 +35,6 @@ from src.routes.company import company_bp
 from src.routes.job import job_bp
 from src.routes.job_template import job_template_bp
 from src.routes.template import template_bp
-from src.routes.application import application_bp
 #from src.routes.featured_ad import featured_ad_bp
 from src.routes.admin import admin_bp
 from src.routes.notification import notification_bp
@@ -45,6 +49,11 @@ from src.routes.cleanup_routes import cleanup_bp
 from src.routes.ads import ads_bp
 from src.routes.upload import upload_bp
 from src.routes.cv_upload import cv_upload_bp
+from src.routes.opportunities import opportunities_bp
+from src.routes.career_documents import documents_bp
+from src.routes.career_applications import applications_v2_bp
+from src.routes.career_agent import agent_bp
+from src.routes.opportunity_management import opportunity_management_bp
 
 # Import optimized components
 from src.routes.optimized_api import optimized_api_bp
@@ -190,6 +199,14 @@ app.register_blueprint(profile_extensions_bp, url_prefix='/api/profile')
 # Register profile export and optimization blueprint
 from src.routes.profile_export import profile_export_bp
 app.register_blueprint(profile_export_bp, url_prefix='/api/profile')
+
+# AI-powered opportunity platform: unified discovery, explainable matching,
+# career agent, document studio and application tracking.
+app.register_blueprint(opportunities_bp)
+app.register_blueprint(documents_bp)
+app.register_blueprint(applications_v2_bp)
+app.register_blueprint(agent_bp)
+app.register_blueprint(opportunity_management_bp)
 
 # Health check endpoint (optimized)
 @app.route('/health', methods=['GET'])

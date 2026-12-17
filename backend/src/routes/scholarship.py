@@ -7,6 +7,7 @@ from src.models.scholarship import (
     ScholarshipBookmark, ScholarshipAlert
 )
 from src.routes.auth import token_required, role_required
+from src.services.opportunity_service import record_audit
 import json
 import re
 
@@ -158,6 +159,111 @@ def get_scholarship_detail(scholarship_id):
 
 
 # Scholarship categories
+@scholarship_bp.route('/scholarship-categories', methods=['POST'])
+@token_required
+@role_required('admin')
+def create_scholarship_category(current_user):
+    """Admin-managed scholarship categories (audit-logged, additive only)."""
+    data = request.get_json(silent=True) or {}
+    name = (data.get('name') or '').strip()
+    if not name:
+        return jsonify({'success': False, 'message': 'Category name is required.',
+                        'errors': {'name': 'Category name is required.'}}), 422
+    slug = re.sub(r'[^a-z0-9]+', '-', (data.get('slug') or name).lower()).strip('-')[:100] or 'category'
+    if ScholarshipCategory.query.filter(
+        or_(ScholarshipCategory.name == name, ScholarshipCategory.slug == slug)
+    ).first():
+        return jsonify({'success': False, 'message': 'A category with that name already exists.',
+                        'errors': {'name': 'Already exists.'}}), 422
+    parent_id = data.get('parent_id') or None
+    if parent_id and not db.session.get(ScholarshipCategory, parent_id):
+        return jsonify({'success': False, 'message': 'Parent category not found.',
+                        'errors': {'parent_id': 'Parent category not found.'}}), 422
+    category = ScholarshipCategory(
+        name=name,
+        slug=slug,
+        description=(data.get('description') or '').strip() or None,
+        icon=(data.get('icon') or '').strip() or None,
+        color=(data.get('color') or '').strip() or None,
+        is_active=bool(data.get('is_active', True)),
+        display_order=int(data.get('display_order') or 0),
+        parent_id=parent_id,
+    )
+    db.session.add(category)
+    db.session.commit()
+    record_audit(current_user.id, 'admin.category_create', 'scholarship_category', category.id, {
+        'name': category.name, 'slug': category.slug,
+    })
+    return jsonify({'success': True, 'category': category.to_dict()}), 201
+
+
+@scholarship_bp.route('/scholarship-categories/<int:category_id>', methods=['PUT'])
+@token_required
+@role_required('admin')
+def update_scholarship_category(current_user, category_id):
+    category = db.session.get(ScholarshipCategory, category_id)
+    if not category:
+        return jsonify({'success': False, 'message': 'Category not found.'}), 404
+    data = request.get_json(silent=True) or {}
+    name = (data.get('name') or category.name).strip()
+    slug = re.sub(r'[^a-z0-9]+', '-', (data.get('slug') or name).lower()).strip('-')[:100] or 'category'
+    if ScholarshipCategory.query.filter(
+        or_(ScholarshipCategory.name == name, ScholarshipCategory.slug == slug),
+        ScholarshipCategory.id != category.id,
+    ).first():
+        return jsonify({'success': False, 'message': 'A category with that name already exists.',
+                        'errors': {'name': 'Already exists.'}}), 422
+    parent_id = data.get('parent_id', category.parent_id)
+    if parent_id and parent_id != category.id and not db.session.get(ScholarshipCategory, parent_id):
+        return jsonify({'success': False, 'message': 'Parent category not found.',
+                        'errors': {'parent_id': 'Parent category not found.'}}), 422
+    category.name = name
+    category.slug = slug
+    category.description = (data.get('description', category.description) or '').strip() or None
+    category.icon = (data.get('icon', category.icon) or '').strip() or None
+    category.color = (data.get('color', category.color) or '').strip() or None
+    category.is_active = bool(data.get('is_active', category.is_active))
+    category.display_order = int(data.get('display_order', category.display_order) or 0)
+    category.parent_id = parent_id
+    db.session.commit()
+    record_audit(current_user.id, 'admin.category_update', 'scholarship_category', category.id, {
+        'name': category.name, 'is_active': category.is_active,
+    })
+    return jsonify({'success': True, 'category': category.to_dict()})
+
+
+@scholarship_bp.route('/scholarship-categories/<int:category_id>', methods=['DELETE'])
+@token_required
+@role_required('admin')
+def delete_scholarship_category(current_user, category_id):
+    category = db.session.get(ScholarshipCategory, category_id)
+    if not category:
+        return jsonify({'success': False, 'message': 'Category not found.'}), 404
+    used = Scholarship.query.filter_by(category_id=category.id).count()
+    if used:
+        category.is_active = False
+        db.session.commit()
+        record_audit(current_user.id, 'admin.category_delete', 'scholarship_category', category.id, {
+            'name': category.name, 'deactivated': True, 'used_by': used,
+        })
+        return jsonify({
+            'success': True,
+            'deactivated': True,
+            'category': category.to_dict(),
+            'message': (
+                f'“{category.name}” is still used by {used} scholarship(s), '
+                'so it was hidden instead of deleted.'
+            ),
+        })
+    name = category.name
+    db.session.delete(category)
+    db.session.commit()
+    record_audit(current_user.id, 'admin.category_delete', 'scholarship_category', category_id, {
+        'name': name, 'deleted': True,
+    })
+    return jsonify({'success': True, 'deleted': True})
+
+
 @scholarship_bp.route('/scholarship-categories', methods=['GET'])
 def get_scholarship_categories():
     """Get all scholarship categories"""

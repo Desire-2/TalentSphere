@@ -507,10 +507,10 @@ const ProfileSettings = () => {
   };
 
   const getPasswordStrengthColor = () => {
-    if (passwordStrength < 40) return 'bg-red-500';
-    if (passwordStrength < 60) return 'bg-orange-500';
-    if (passwordStrength < 80) return 'bg-yellow-500';
-    return 'bg-green-500';
+    if (passwordStrength < 40) return 'bg-[#b42318]';
+    if (passwordStrength < 60) return 'bg-[#f07c2e]';
+    if (passwordStrength < 80) return 'bg-[#3ecfb2]';
+    return 'bg-[#146b5c]';
   };
 
   const getPasswordStrengthText = () => {
@@ -525,8 +525,8 @@ const ProfileSettings = () => {
     return (
       <div className="mx-auto w-full max-w-5xl overflow-x-hidden px-4 py-8">
         <div className="flex flex-col items-center justify-center h-64 gap-4">
-          <Loader2 className="w-10 h-10 animate-spin text-blue-600" />
-          <p className="text-gray-600">Loading your settings...</p>
+          <Loader2 className="w-10 h-10 animate-spin text-[#146b5c]" />
+          <p className="text-[#5d6370]">Loading your settings...</p>
         </div>
       </div>
     );
@@ -546,14 +546,14 @@ const ProfileSettings = () => {
       {/* Alert Messages */}
       {message.text && (
         <Alert className={`mb-6 ${
-          message.type === 'error' ? 'border-red-200 bg-red-50' : 
-          message.type === 'success' ? 'border-green-200 bg-green-50' : 
-          'border-blue-200 bg-blue-50'
+          message.type === 'error' ? 'border-[#fdecea] bg-[#fdecea]' : 
+          message.type === 'success' ? 'border-[#e7f6f2] bg-[#e7f6f2]' : 
+          'border-[#e7f6f2] bg-[#e7f6f2]'
         }`}>
           <AlertDescription className={`flex items-start gap-2 break-words ${
-            message.type === 'error' ? 'text-red-800' : 
-            message.type === 'success' ? 'text-green-800' : 
-            'text-blue-800'
+            message.type === 'error' ? 'text-[#b42318]' : 
+            message.type === 'success' ? 'text-[#146b5c]' : 
+            'text-[#146b5c]'
           }`}>
             {message.type === 'error' && <AlertCircle className="w-4 h-4" />}
             {message.type === 'success' && <CheckCircle2 className="w-4 h-4" />}
@@ -633,7 +633,7 @@ const ProfileSettings = () => {
                       <button
                         type="button"
                         onClick={() => setShowPassword(prev => ({ ...prev, current: !prev.current }))}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5d6370] hover:text-[#101319]"
                       >
                         {showPassword.current ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -654,7 +654,7 @@ const ProfileSettings = () => {
                       <button
                         type="button"
                         onClick={() => setShowPassword(prev => ({ ...prev, new: !prev.new }))}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5d6370] hover:text-[#101319]"
                       >
                         {showPassword.new ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -664,23 +664,23 @@ const ProfileSettings = () => {
                     {securitySettings.newPassword && (
                       <div className="space-y-1">
                         <div className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:justify-between">
-                          <span className="text-gray-600">Password Strength:</span>
+                          <span className="text-[#5d6370]">Password Strength:</span>
                           <span className={`font-medium ${
-                            passwordStrength < 40 ? 'text-red-600' :
-                            passwordStrength < 60 ? 'text-orange-600' :
-                            passwordStrength < 80 ? 'text-yellow-600' :
-                            'text-green-600'
+                            passwordStrength < 40 ? 'text-[#b42318]' :
+                            passwordStrength < 60 ? 'text-[#c96a2b]' :
+                            passwordStrength < 80 ? 'text-[#f07c2e]' :
+                            'text-[#146b5c]'
                           }`}>
                             {getPasswordStrengthText()}
                           </span>
                         </div>
-                        <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
+                        <div className="h-2 bg-[#d2d1cd] rounded-full overflow-hidden">
                           <div
                             className={`h-full transition-all duration-300 ${getPasswordStrengthColor()}`}
                             style={{ width: `${passwordStrength}%` }}
                           />
                         </div>
-                        <p className="text-xs text-gray-500 mt-1">
+                        <p className="text-xs text-[#5d6370] mt-1">
                           Use 8+ characters with mix of letters, numbers & symbols
                         </p>
                       </div>
@@ -701,19 +701,19 @@ const ProfileSettings = () => {
                       <button
                         type="button"
                         onClick={() => setShowPassword(prev => ({ ...prev, confirm: !prev.confirm }))}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5d6370] hover:text-[#101319]"
                       >
                         {showPassword.confirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
                     </div>
                     {securitySettings.confirmPassword && securitySettings.newPassword !== securitySettings.confirmPassword && (
-                      <p className="text-sm text-red-600 flex items-center gap-1">
+                      <p className="text-sm text-[#b42318] flex items-center gap-1">
                         <X className="w-3 h-3" />
                         Passwords do not match
                       </p>
                     )}
                     {securitySettings.confirmPassword && securitySettings.newPassword === securitySettings.confirmPassword && (
-                      <p className="text-sm text-green-600 flex items-center gap-1">
+                      <p className="text-sm text-[#146b5c] flex items-center gap-1">
                         <Check className="w-3 h-3" />
                         Passwords match
                       </p>
@@ -749,26 +749,14 @@ const ProfileSettings = () => {
                   <div>
                     <h3 className="text-lg font-semibold flex items-center gap-2">
                       Two-Factor Authentication
-                      <Badge variant="secondary" className="ml-2">Coming Soon</Badge>
+                      <Badge variant="secondary" className="ml-2">Not enabled</Badge>
                     </h3>
-                    <p className="text-sm text-gray-500 mt-1">
-                      Add an extra layer of security to your account
+                    <p className="text-sm text-[#5d6370] mt-1">
+                      Two-factor authentication is not available in this account yet. You can still secure your account with a strong password.
                     </p>
                   </div>
-                  <Switch
-                    checked={securitySettings.twoFactorEnabled}
-                    onCheckedChange={(checked) => handleSecurityChange('twoFactorEnabled', checked)}
-                    disabled
-                  />
+                  <Switch checked={false} disabled />
                 </div>
-                {securitySettings.twoFactorEnabled && (
-                  <Alert>
-                    <Key className="w-4 h-4" />
-                    <AlertDescription>
-                      Two-factor authentication is enabled. You'll need to provide a verification code when logging in.
-                    </AlertDescription>
-                  </Alert>
-                )}
               </div>
 
               <Separator />
@@ -776,18 +764,18 @@ const ProfileSettings = () => {
               {/* Login Sessions */}
               <div className="space-y-4">
                 <h3 className="text-lg font-semibold">Active Sessions</h3>
-                <div className="border rounded-lg p-4 bg-gray-50">
+                <div className="border-[#d2d1cd] rounded-lg p-4 bg-white bg-[#f0efeb]">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-3">
-                      <Smartphone className="w-5 h-5 text-gray-600" />
+                      <Smartphone className="w-5 h-5 text-[#5d6370]" />
                       <div>
                         <p className="font-medium">Current Session</p>
-                        <p className="text-sm text-gray-500">
+                        <p className="text-sm text-[#5d6370]">
                           {navigator.platform} • {navigator.userAgent.includes('Chrome') ? 'Chrome' : 
                           navigator.userAgent.includes('Firefox') ? 'Firefox' : 
                           navigator.userAgent.includes('Safari') ? 'Safari' : 'Browser'}
                         </p>
-                        <p className="text-xs text-gray-400 mt-1">Last active: Just now</p>
+                        <p className="text-xs text-[#9aa1ac] mt-1">Last active: Just now</p>
                       </div>
                     </div>
                     <Badge variant="default">Active</Badge>
@@ -820,61 +808,61 @@ const ProfileSettings = () => {
                 
                 <div className="space-y-3">
                   <div 
-                    className={`border rounded-lg p-4 cursor-pointer transition-all ${
-                      privacySettings.profileVisibility === 'public' ? 'border-blue-500 bg-blue-50' : 'border-gray-200'
+                    className={`border-[#d2d1cd] rounded-lg p-4 bg-white cursor-pointer transition-all ${
+                      privacySettings.profileVisibility === 'public' ? 'border-[#3ecfb2] bg-[#e7f6f2]' : 'border-[#d2d1cd]'
                     }`}
                     onClick={() => handlePrivacyChange('profileVisibility', 'public')}
                   >
                     <div className="flex items-center gap-3">
                       <div className={`w-4 h-4 rounded-full border-2 ${
-                        privacySettings.profileVisibility === 'public' ? 'border-blue-500 bg-blue-500' : 'border-gray-300'
+                        privacySettings.profileVisibility === 'public' ? 'border-[#3ecfb2] bg-[#3ecfb2]' : 'border-[#d2d1cd]'
                       }`}>
                         {privacySettings.profileVisibility === 'public' && <div className="w-2 h-2 bg-white rounded-full"></div>}
                       </div>
                       <Globe className="w-5 h-5" />
                       <div>
                         <p className="font-medium">Public</p>
-                        <p className="text-sm text-gray-500">Anyone can find and view your profile</p>
+                        <p className="text-sm text-[#5d6370]">Anyone can find and view your profile</p>
                       </div>
                     </div>
                   </div>
 
                   <div 
-                    className={`border rounded-lg p-4 cursor-pointer transition-all ${
-                      privacySettings.profileVisibility === 'employers_only' ? 'border-blue-500 bg-blue-50' : 'border-gray-200'
+                    className={`border-[#d2d1cd] rounded-lg p-4 bg-white cursor-pointer transition-all ${
+                      privacySettings.profileVisibility === 'employers_only' ? 'border-[#3ecfb2] bg-[#e7f6f2]' : 'border-[#d2d1cd]'
                     }`}
                     onClick={() => handlePrivacyChange('profileVisibility', 'employers_only')}
                   >
                     <div className="flex items-center gap-3">
                       <div className={`w-4 h-4 rounded-full border-2 ${
-                        privacySettings.profileVisibility === 'employers_only' ? 'border-blue-500 bg-blue-500' : 'border-gray-300'
+                        privacySettings.profileVisibility === 'employers_only' ? 'border-[#3ecfb2] bg-[#3ecfb2]' : 'border-[#d2d1cd]'
                       }`}>
                         {privacySettings.profileVisibility === 'employers_only' && <div className="w-2 h-2 bg-white rounded-full"></div>}
                       </div>
                       <Eye className="w-5 h-5" />
                       <div>
                         <p className="font-medium">Employers Only</p>
-                        <p className="text-sm text-gray-500">Only verified employers can view your profile</p>
+                        <p className="text-sm text-[#5d6370]">Only verified employers can view your profile</p>
                       </div>
                     </div>
                   </div>
 
                   <div 
-                    className={`border rounded-lg p-4 cursor-pointer transition-all ${
-                      privacySettings.profileVisibility === 'private' ? 'border-blue-500 bg-blue-50' : 'border-gray-200'
+                    className={`border-[#d2d1cd] rounded-lg p-4 bg-white cursor-pointer transition-all ${
+                      privacySettings.profileVisibility === 'private' ? 'border-[#3ecfb2] bg-[#e7f6f2]' : 'border-[#d2d1cd]'
                     }`}
                     onClick={() => handlePrivacyChange('profileVisibility', 'private')}
                   >
                     <div className="flex items-center gap-3">
                       <div className={`w-4 h-4 rounded-full border-2 ${
-                        privacySettings.profileVisibility === 'private' ? 'border-blue-500 bg-blue-500' : 'border-gray-300'
+                        privacySettings.profileVisibility === 'private' ? 'border-[#3ecfb2] bg-[#3ecfb2]' : 'border-[#d2d1cd]'
                       }`}>
                         {privacySettings.profileVisibility === 'private' && <div className="w-2 h-2 bg-white rounded-full"></div>}
                       </div>
                       <EyeOff className="w-5 h-5" />
                       <div>
                         <p className="font-medium">Private</p>
-                        <p className="text-sm text-gray-500">Hidden from all searches and users</p>
+                        <p className="text-sm text-[#5d6370]">Hidden from all searches and users</p>
                       </div>
                     </div>
                   </div>
@@ -891,7 +879,7 @@ const ProfileSettings = () => {
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <p className="font-medium">Show Last Active</p>
-                      <p className="text-sm text-gray-500">Let others see when you were last active</p>
+                      <p className="text-sm text-[#5d6370]">Let others see when you were last active</p>
                     </div>
                     <Switch
                       checked={privacySettings.showLastActive}
@@ -902,7 +890,7 @@ const ProfileSettings = () => {
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <p className="font-medium">Allow Messages</p>
-                      <p className="text-sm text-gray-500">Let employers and other users send you messages</p>
+                      <p className="text-sm text-[#5d6370]">Let employers and other users send you messages</p>
                     </div>
                     <Switch
                       checked={privacySettings.allowMessages}
@@ -913,7 +901,7 @@ const ProfileSettings = () => {
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <p className="font-medium">Show Contact Information</p>
-                      <p className="text-sm text-gray-500">Display your contact details on your public profile</p>
+                      <p className="text-sm text-[#5d6370]">Display your contact details on your public profile</p>
                     </div>
                     <Switch
                       checked={privacySettings.showContactInfo}
@@ -924,7 +912,7 @@ const ProfileSettings = () => {
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <p className="font-medium">Opt out of Analytics</p>
-                      <p className="text-sm text-gray-500">Don't track my profile views and interactions for analytics</p>
+                      <p className="text-sm text-[#5d6370]">Don't track my profile views and interactions for analytics</p>
                     </div>
                     <Switch
                       checked={privacySettings.analyticsOptOut}
@@ -956,16 +944,16 @@ const ProfileSettings = () => {
               </CardDescription>
             </CardHeader>
             <CardContent className="min-w-0 space-y-6">
-              <div className="flex flex-col gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-3 rounded-lg border border-[#e7f6f2] bg-[#e7f6f2] p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-3">
                   {notificationPreferences.email_preferences.enabled ? (
-                    <Mail className="w-5 h-5 text-blue-600" />
+                    <Mail className="w-5 h-5 text-[#146b5c]" />
                   ) : (
-                    <BellOff className="w-5 h-5 text-gray-400" />
+                    <BellOff className="w-5 h-5 text-[#9aa1ac]" />
                   )}
                   <div>
                     <p className="font-semibold">Email Notifications</p>
-                    <p className="text-sm text-gray-600">
+                    <p className="text-sm text-[#5d6370]">
                       {notificationPreferences.email_preferences.enabled ? 'Enabled' : 'Disabled'}
                     </p>
                   </div>
@@ -977,13 +965,13 @@ const ProfileSettings = () => {
               </div>
 
               {notificationPreferences.email_preferences.enabled && (
-                <div className="space-y-4 pl-4 border-l-2 border-blue-200">
+                <div className="space-y-4 pl-4 border-l-2 border-[#e7f6f2]">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-3">
-                      <Briefcase className="w-4 h-4 text-gray-600" />
+                      <Briefcase className="w-4 h-4 text-[#5d6370]" />
                       <div>
                         <p className="font-medium">Job Alerts</p>
-                        <p className="text-sm text-gray-500">New jobs matching your preferences</p>
+                        <p className="text-sm text-[#5d6370]">New jobs matching your preferences</p>
                       </div>
                     </div>
                     <Switch
@@ -994,10 +982,10 @@ const ProfileSettings = () => {
 
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-3">
-                      <TrendingUp className="w-4 h-4 text-gray-600" />
+                      <TrendingUp className="w-4 h-4 text-[#5d6370]" />
                       <div>
                         <p className="font-medium">Application Status</p>
-                        <p className="text-sm text-gray-500">Updates on your job applications</p>
+                        <p className="text-sm text-[#5d6370]">Updates on your job applications</p>
                       </div>
                     </div>
                     <Switch
@@ -1008,10 +996,10 @@ const ProfileSettings = () => {
 
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-3">
-                      <MessageSquare className="w-4 h-4 text-gray-600" />
+                      <MessageSquare className="w-4 h-4 text-[#5d6370]" />
                       <div>
                         <p className="font-medium">Messages</p>
-                        <p className="text-sm text-gray-500">New messages from employers</p>
+                        <p className="text-sm text-[#5d6370]">New messages from employers</p>
                       </div>
                     </div>
                     <Switch
@@ -1022,10 +1010,10 @@ const ProfileSettings = () => {
 
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-3">
-                      <Calendar className="w-4 h-4 text-gray-600" />
+                      <Calendar className="w-4 h-4 text-[#5d6370]" />
                       <div>
                         <p className="font-medium">Interview Reminders</p>
-                        <p className="text-sm text-gray-500">Upcoming interview notifications</p>
+                        <p className="text-sm text-[#5d6370]">Upcoming interview notifications</p>
                       </div>
                     </div>
                     <Switch
@@ -1036,10 +1024,10 @@ const ProfileSettings = () => {
 
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-3">
-                      <Clock className="w-4 h-4 text-gray-600" />
+                      <Clock className="w-4 h-4 text-[#5d6370]" />
                       <div>
                         <p className="font-medium">Deadline Reminders</p>
-                        <p className="text-sm text-gray-500">Application deadline alerts</p>
+                        <p className="text-sm text-[#5d6370]">Application deadline alerts</p>
                       </div>
                     </div>
                     <Switch
@@ -1050,10 +1038,10 @@ const ProfileSettings = () => {
 
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-3">
-                      <Info className="w-4 h-4 text-gray-600" />
+                      <Info className="w-4 h-4 text-[#5d6370]" />
                       <div>
                         <p className="font-medium">Company Updates</p>
-                        <p className="text-sm text-gray-500">News from companies you follow</p>
+                        <p className="text-sm text-[#5d6370]">News from companies you follow</p>
                       </div>
                     </div>
                     <Switch
@@ -1064,10 +1052,10 @@ const ProfileSettings = () => {
 
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-3">
-                      <Settings className="w-4 h-4 text-gray-600" />
+                      <Settings className="w-4 h-4 text-[#5d6370]" />
                       <div>
                         <p className="font-medium">System Notifications</p>
-                        <p className="text-sm text-gray-500">Important system updates</p>
+                        <p className="text-sm text-[#5d6370]">Important system updates</p>
                       </div>
                     </div>
                     <Switch
@@ -1078,10 +1066,10 @@ const ProfileSettings = () => {
 
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-3">
-                      <Zap className="w-4 h-4 text-gray-600" />
+                      <Zap className="w-4 h-4 text-[#5d6370]" />
                       <div>
                         <p className="font-medium">Promotions</p>
-                        <p className="text-sm text-gray-500">Special offers and features</p>
+                        <p className="text-sm text-[#5d6370]">Special offers and features</p>
                       </div>
                     </div>
                     <Switch
@@ -1106,16 +1094,16 @@ const ProfileSettings = () => {
               </CardDescription>
             </CardHeader>
             <CardContent className="min-w-0 space-y-6">
-              <div className="flex flex-col gap-3 rounded-lg border border-green-200 bg-green-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-3 rounded-lg border border-[#e7f6f2] bg-[#e7f6f2] p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-3">
                   {notificationPreferences.push_preferences.enabled ? (
-                    <Bell className="w-5 h-5 text-green-600" />
+                    <Bell className="w-5 h-5 text-[#146b5c]" />
                   ) : (
-                    <BellOff className="w-5 h-5 text-gray-400" />
+                    <BellOff className="w-5 h-5 text-[#9aa1ac]" />
                   )}
                   <div>
                     <p className="font-semibold">In-App Notifications</p>
-                    <p className="text-sm text-gray-600">
+                    <p className="text-sm text-[#5d6370]">
                       {notificationPreferences.push_preferences.enabled ? 'Enabled' : 'Disabled'}
                     </p>
                   </div>
@@ -1127,7 +1115,7 @@ const ProfileSettings = () => {
               </div>
 
               {notificationPreferences.push_preferences.enabled && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pl-4 border-l-2 border-green-200">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pl-4 border-l-2 border-[#e7f6f2]">
                   {[
                     { key: 'job_alerts', label: 'Job Alerts', icon: Briefcase },
                     { key: 'application_status', label: 'Application Status', icon: TrendingUp },
@@ -1138,9 +1126,9 @@ const ProfileSettings = () => {
                     { key: 'system_notifications', label: 'System Notifications', icon: Settings },
                     { key: 'promotions', label: 'Promotions', icon: Zap }
                   ].map(({ key, label, icon: Icon }) => (
-                    <div key={key} className="flex flex-col gap-3 rounded-lg border p-3 hover:bg-gray-50 sm:flex-row sm:items-center sm:justify-between">
+                    <div key={key} className="flex flex-col gap-3 rounded-lg border p-3 hover:bg-[#f0efeb] sm:flex-row sm:items-center sm:justify-between">
                       <div className="flex items-center gap-2">
-                        <Icon className="w-4 h-4 text-gray-600" />
+                        <Icon className="w-4 h-4 text-[#5d6370]" />
                         <span className="text-sm font-medium">{label}</span>
                       </div>
                       <Switch
@@ -1171,7 +1159,7 @@ const ProfileSettings = () => {
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <p className="font-medium">Weekly Digest</p>
-                    <p className="text-sm text-gray-500">Get a weekly summary of your activity</p>
+                    <p className="text-sm text-[#5d6370]">Get a weekly summary of your activity</p>
                   </div>
                   <Switch
                     checked={notificationPreferences.digest_preferences.weekly_digest_enabled}
@@ -1180,7 +1168,7 @@ const ProfileSettings = () => {
                 </div>
 
                 {notificationPreferences.digest_preferences.weekly_digest_enabled && (
-                  <div className="pl-4 border-l-2 border-blue-200">
+                  <div className="pl-4 border-l-2 border-[#e7f6f2]">
                     <Label htmlFor="digest_day">Send on</Label>
                     <select
                       id="digest_day"
@@ -1206,10 +1194,10 @@ const ProfileSettings = () => {
               <div className="space-y-4">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-2">
-                    <Moon className="w-5 h-5 text-gray-600" />
+                    <Moon className="w-5 h-5 text-[#5d6370]" />
                     <div>
                       <p className="font-medium">Quiet Hours</p>
-                      <p className="text-sm text-gray-500">Pause non-urgent notifications</p>
+                      <p className="text-sm text-[#5d6370]">Pause non-urgent notifications</p>
                     </div>
                   </div>
                   <Switch
@@ -1219,7 +1207,7 @@ const ProfileSettings = () => {
                 </div>
 
                 {notificationPreferences.quiet_hours.enabled && (
-                  <div className="grid grid-cols-1 gap-4 border-l-2 border-purple-200 pl-4 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-4 border-l-2 border-[#e7f6f2] pl-4 sm:grid-cols-2">
                     <div>
                       <Label htmlFor="quiet_start">Start Time</Label>
                       <Input
@@ -1253,7 +1241,7 @@ const ProfileSettings = () => {
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <p className="font-medium">Batch Notifications</p>
-                    <p className="text-sm text-gray-500">Group similar notifications together</p>
+                    <p className="text-sm text-[#5d6370]">Group similar notifications together</p>
                   </div>
                   <Switch
                     checked={notificationPreferences.frequency_settings.batch_notifications}
@@ -1264,7 +1252,7 @@ const ProfileSettings = () => {
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <p className="font-medium">Immediate for Urgent</p>
-                    <p className="text-sm text-gray-500">Always send urgent notifications immediately</p>
+                    <p className="text-sm text-[#5d6370]">Always send urgent notifications immediately</p>
                   </div>
                   <Switch
                     checked={notificationPreferences.frequency_settings.immediate_for_urgent}
@@ -1283,7 +1271,7 @@ const ProfileSettings = () => {
                     value={notificationPreferences.frequency_settings.max_emails_per_day}
                     onChange={(e) => handleNotificationChange('frequency_settings', 'max_emails_per_day', parseInt(e.target.value))}
                   />
-                  <p className="text-xs text-gray-500 mt-1">Limit daily notification emails (1-50)</p>
+                  <p className="text-xs text-[#5d6370] mt-1">Limit daily notification emails (1-50)</p>
                 </div>
               </div>
             </CardContent>
@@ -1320,7 +1308,7 @@ const ProfileSettings = () => {
               {/* Avatar Upload */}
               <div className="space-y-4">
                 <h3 className="text-lg font-semibold">Profile Photo</h3>
-                <div className="flex flex-col gap-4 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-4 rounded-lg border-[#d2d1cd] p-4 bg-white sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-4">
                     <Avatar className="w-16 h-16">
                       <AvatarImage src={profile?.profile_picture} alt="Profile avatar" />
@@ -1330,7 +1318,7 @@ const ProfileSettings = () => {
                     </Avatar>
                     <div>
                       <p className="font-medium">Your Avatar</p>
-                      <p className="text-sm text-gray-500">PNG, JPG, WEBP, or GIF up to 5MB</p>
+                      <p className="text-sm text-[#5d6370]">PNG, JPG, WEBP, or GIF up to 5MB</p>
                     </div>
                   </div>
 
@@ -1367,16 +1355,16 @@ const ProfileSettings = () => {
                 <h3 className="text-lg font-semibold">Account Status</h3>
                 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="border rounded-lg p-4">
+                  <div className="border-[#d2d1cd] rounded-lg p-4 bg-white">
                     <div className="flex items-center gap-2 mb-2">
                       {accountSettings.emailVerified ? (
-                        <CheckCircle2 className="w-5 h-5 text-green-500" />
+                        <CheckCircle2 className="w-5 h-5 text-[#146b5c]" />
                       ) : (
-                        <AlertCircle className="w-5 h-5 text-orange-500" />
+                        <AlertCircle className="w-5 h-5 text-[#f07c2e]" />
                       )}
                       <span className="font-medium">Email</span>
                     </div>
-                    <p className="text-sm text-gray-500">
+                    <p className="text-sm text-[#5d6370]">
                       {accountSettings.emailVerified ? 'Verified' : 'Not verified'}
                     </p>
                     {!accountSettings.emailVerified && (
@@ -1387,16 +1375,16 @@ const ProfileSettings = () => {
                     )}
                   </div>
 
-                  <div className="border rounded-lg p-4">
+                  <div className="border-[#d2d1cd] rounded-lg p-4 bg-white">
                     <div className="flex items-center gap-2 mb-2">
                       {accountSettings.phoneVerified ? (
-                        <CheckCircle2 className="w-5 h-5 text-green-500" />
+                        <CheckCircle2 className="w-5 h-5 text-[#146b5c]" />
                       ) : (
-                        <AlertCircle className="w-5 h-5 text-orange-500" />
+                        <AlertCircle className="w-5 h-5 text-[#f07c2e]" />
                       )}
                       <span className="font-medium">Phone</span>
                     </div>
-                    <p className="text-sm text-gray-500">
+                    <p className="text-sm text-[#5d6370]">
                       {accountSettings.phoneVerified ? 'Added' : 'Not added'}
                     </p>
                     {!accountSettings.phoneVerified && (
@@ -1407,16 +1395,16 @@ const ProfileSettings = () => {
                     )}
                   </div>
 
-                  <div className="border rounded-lg p-4">
+                  <div className="border-[#d2d1cd] rounded-lg p-4 bg-white">
                     <div className="flex items-center gap-2 mb-2">
                       {accountSettings.profileCompleted >= 80 ? (
-                        <CheckCircle2 className="w-5 h-5 text-green-500" />
+                        <CheckCircle2 className="w-5 h-5 text-[#146b5c]" />
                       ) : (
-                        <AlertCircle className="w-5 h-5 text-orange-500" />
+                        <AlertCircle className="w-5 h-5 text-[#f07c2e]" />
                       )}
                       <span className="font-medium">Profile</span>
                     </div>
-                    <p className="text-sm text-gray-500">
+                    <p className="text-sm text-[#5d6370]">
                       {accountSettings.profileCompleted}% complete
                     </p>
                     {accountSettings.profileCompleted < 80 && (
@@ -1436,13 +1424,13 @@ const ProfileSettings = () => {
                 <h3 className="text-lg font-semibold">Data Management</h3>
                 
                 <div className="space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-4 border rounded-lg hover:border-blue-300 transition-colors">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-4 border-[#d2d1cd] rounded-lg hover:border-[#3ecfb2] transition-colors">
                     <div className="flex items-start gap-3 mb-3 sm:mb-0">
-                      <Download className="w-5 h-5 text-blue-600 mt-0.5" />
+                      <Download className="w-5 h-5 text-[#146b5c] mt-0.5" />
                       <div>
                         <p className="font-medium">Export Your Data</p>
-                        <p className="text-sm text-gray-500">Download a complete copy of your data in JSON format</p>
-                        <p className="text-xs text-gray-400 mt-1">Includes profile, settings, and preferences</p>
+                        <p className="text-sm text-[#5d6370]">Download a complete copy of your data in JSON format</p>
+                        <p className="text-xs text-[#9aa1ac] mt-1">Includes profile, settings, and preferences</p>
                       </div>
                     </div>
                     <Button variant="outline" onClick={handleExportData} disabled={saving} className="w-full sm:w-auto">
@@ -1460,13 +1448,13 @@ const ProfileSettings = () => {
                     </Button>
                   </div>
 
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-4 border rounded-lg hover:border-blue-300 transition-colors">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-4 border-[#d2d1cd] rounded-lg hover:border-[#3ecfb2] transition-colors">
                     <div className="flex items-start gap-3 mb-3 sm:mb-0">
-                      <ExternalLink className="w-5 h-5 text-blue-600 mt-0.5" />
+                      <ExternalLink className="w-5 h-5 text-[#146b5c] mt-0.5" />
                       <div>
                         <p className="font-medium">View Public Profile</p>
-                        <p className="text-sm text-gray-500">See how your profile appears to employers</p>
-                        <p className="text-xs text-gray-400 mt-1">Preview your profile visibility settings</p>
+                        <p className="text-sm text-[#5d6370]">See how your profile appears to employers</p>
+                        <p className="text-xs text-[#9aa1ac] mt-1">Preview your profile visibility settings</p>
                       </div>
                     </div>
                     <Button 
@@ -1486,28 +1474,28 @@ const ProfileSettings = () => {
               {/* Danger Zone */}
               <div className="space-y-4">
                 <div className="flex items-center gap-2">
-                  <AlertCircle className="w-5 h-5 text-red-600" />
-                  <h3 className="text-lg font-semibold text-red-600">Danger Zone</h3>
+                  <AlertCircle className="w-5 h-5 text-[#b42318]" />
+                  <h3 className="text-lg font-semibold text-[#b42318]">Danger Zone</h3>
                 </div>
                 
-                <Alert className="border-red-200 bg-red-50">
-                  <AlertDescription className="text-red-800">
+                <Alert className="border-[#fdecea] bg-[#fdecea]">
+                  <AlertDescription className="text-[#b42318]">
                     <strong>Warning:</strong> These actions are permanent and cannot be easily reversed. Please proceed with caution.
                   </AlertDescription>
                 </Alert>
                 
-                <div className="border-2 border-red-200 rounded-lg p-6 bg-red-50 space-y-6">
+                <div className="border-2 border-[#fdecea] rounded-lg p-6 bg-[#fdecea] space-y-6">
                   {/* Deactivate Account */}
                   <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-2">
-                        <EyeOff className="w-5 h-5 text-red-700" />
-                        <h4 className="font-semibold text-red-900">Deactivate Account</h4>
+                        <EyeOff className="w-5 h-5 text-[#b42318]" />
+                        <h4 className="font-semibold text-[#b42318]">Deactivate Account</h4>
                       </div>
-                      <p className="text-sm text-red-700 mb-2">
+                      <p className="text-sm text-[#b42318] mb-2">
                         Temporarily hide your profile and pause your account
                       </p>
-                      <ul className="text-xs text-red-600 space-y-1 list-disc list-inside">
+                      <ul className="text-xs text-[#b42318] space-y-1 list-disc list-inside">
                         <li>Your profile will be hidden from employers</li>
                         <li>Active applications will be paused</li>
                         <li>You can reactivate by logging in again</li>
@@ -1518,7 +1506,7 @@ const ProfileSettings = () => {
                       variant="destructive" 
                       onClick={handleDeactivateAccount} 
                       disabled={saving}
-                      className="w-full sm:w-auto bg-orange-600 hover:bg-orange-700"
+                      className="w-full sm:w-auto bg-[#f07c2e] hover:bg-[#c96a2b]"
                     >
                       {saving ? (
                         <>
@@ -1534,19 +1522,19 @@ const ProfileSettings = () => {
                     </Button>
                   </div>
 
-                  <Separator className="bg-red-300" />
+                  <Separator className="bg-[#e7d7d2]" />
 
                   {/* Delete Account */}
                   <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-2">
-                        <Trash2 className="w-5 h-5 text-red-800" />
-                        <h4 className="font-semibold text-red-900">Delete Account Permanently</h4>
+                        <Trash2 className="w-5 h-5 text-[#b42318]" />
+                        <h4 className="font-semibold text-[#b42318]">Delete Account Permanently</h4>
                       </div>
-                      <p className="text-sm text-red-700 mb-2 font-medium">
+                      <p className="text-sm text-[#b42318] mb-2 font-medium">
                         ⚠️ This action CANNOT be undone!
                       </p>
-                      <ul className="text-xs text-red-600 space-y-1 list-disc list-inside">
+                      <ul className="text-xs text-[#b42318] space-y-1 list-disc list-inside">
                         <li>All your personal data will be permanently deleted</li>
                         <li>Job applications and history will be removed</li>
                         <li>Saved jobs and preferences will be lost</li>
@@ -1558,7 +1546,7 @@ const ProfileSettings = () => {
                       variant="destructive" 
                       onClick={handleDeleteAccount} 
                       disabled={saving}
-                      className="w-full sm:w-auto bg-red-700 hover:bg-red-800"
+                      className="w-full sm:w-auto bg-[#b42318] hover:bg-[#8e1a12]"
                     >
                       {saving ? (
                         <>

@@ -1068,7 +1068,7 @@ class ApiService {
     return this.put('/profile/complete-profile', data);
   }
 
-  // CV Auto-Fill
+  // CV Auto-Fill (legacy)
   async cvExtractText(file) {
     const formData = new FormData();
     formData.append('cv_file', file);
@@ -1081,6 +1081,37 @@ class ApiService {
 
   async cvAutoFill(parsedProfile) {
     return this.post('/profile/cv-autofill', { parsed_profile: parsedProfile });
+  }
+
+  // Reviewed CV imports (no profile writes until you approve)
+  async createCvImport(file) {
+    const formData = new FormData();
+    formData.append('cv_file', file);
+    return this.postForm('/profile/cv/imports', formData);
+  }
+
+  async listCvImports() {
+    return this.get('/profile/cv/imports');
+  }
+
+  async getCvImport(importId) {
+    return this.get(`/profile/cv/imports/${importId}`);
+  }
+
+  async reviewCvImport(importId, decisions) {
+    return this.post(`/profile/cv/imports/${importId}/review`, { decisions });
+  }
+
+  async applyCvImport(importId, { decisions, approveAll, confirmApproveAll } = {}) {
+    const body = {};
+    if (decisions) body.decisions = decisions;
+    if (approveAll) body.approve_all = true;
+    if (confirmApproveAll) body.confirm_approve_all = true;
+    return this.post(`/profile/cv/imports/${importId}/apply`, body);
+  }
+
+  async rejectCvImport(importId) {
+    return this.post(`/profile/cv/imports/${importId}/reject`);
   }
 
   // Profile Analysis & Export

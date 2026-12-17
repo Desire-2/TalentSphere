@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { 
   AlertTriangle, 
   CheckCircle, 
@@ -29,7 +30,8 @@ import {
   ExternalLink,
   Share2,
   Archive,
-  BookOpen
+  BookOpen,
+  Sparkles
 } from 'lucide-react';
 import JobManagement from './JobManagement';
 import JobViewModal from './JobViewModal';
@@ -285,7 +287,7 @@ const JobManagementContainer = () => {
             )}
 
             {/* Create Job Dropdown */}
-            <div className="relative group">
+            <div className="relative group flex flex-wrap items-center gap-2">
               <button
                 onClick={() => handleCreateJobWithTemplate()}
                 className="inline-flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700"
@@ -293,6 +295,13 @@ const JobManagementContainer = () => {
                 <Plus className="h-4 w-4 mr-2" />
                 Create Job
               </button>
+              <Link
+                to="/employer/opportunities/ai"
+                className="inline-flex items-center px-4 py-2 border border-[#0B1C3A]/20 rounded-md shadow-sm text-sm font-medium text-[#0B1C3A] bg-[#E3F7F1] hover:bg-[#CFEFDF]"
+              >
+                <Sparkles className="h-4 w-4 mr-2" />
+                Create with AI
+              </Link>
             </div>
           </div>
         </div>

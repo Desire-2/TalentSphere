@@ -1,13 +1,24 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { Toaster } from './components/ui/sonner';
 import config from './config/environment.js';
-import Layout from './components/layout/Layout';
-import AdminLayout from './components/layout/AdminLayout';
-import ExternalAdminLayout from './components/layout/ExternalAdminLayout';
-import JobSeekerLayout from './components/layout/JobSeekerLayout';
-import EmployerLayout from './components/layout/EmployerLayout';
-import Home from './pages/Home';
+import Home from './pages/CareerLanding';
+import CareerLayout from './components/career/CareerLayout';
+import CareerHome from './pages/career/CareerHome';
+import Onboarding from './pages/career/Onboarding';
+import Discover from './pages/career/Discover';
+import OpportunityDetail from './pages/career/OpportunityDetail';
+import AgentWorkspace from './pages/career/AgentWorkspace';
+import CareerApplications from './pages/career/Applications';
+import CareerApplicationDetail from './pages/career/ApplicationDetail';
+import CareerSaved from './pages/career/Saved';
+import CareerDocuments from './pages/career/Documents';
+import CareerDocumentDetail from './pages/career/DocumentDetail';
+import CareerProfile from './pages/career/CareerProfile';
+import CareerDevelopment from './pages/career/Development';
+import CareerNotifications from './pages/career/Notifications';
+import CareerSettings from './pages/career/Settings';
+import MatchingCriteria from './pages/career/MatchingCriteria';
 import Dashboard from './pages/Dashboard';
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
@@ -33,6 +44,9 @@ import SystemHealth from './pages/admin/SystemHealth';
 import AdminProfile from './pages/admin/AdminProfile';
 import AdminSettings from './pages/admin/AdminSettings';
 import AdminAdsManagement from './pages/admin/AdminAdsManagement';
+import AdminReports from './pages/admin/AdminReports';
+import AdminOpportunityReview from './pages/admin/AdminOpportunityReview';
+import AdminCategories from './pages/admin/AdminCategories';
 
 // External Admin Pages
 import ExternalAdminDashboard from './pages/external-admin/ExternalAdminDashboard';
@@ -46,27 +60,17 @@ import ScholarshipsManagement from './pages/external-admin/ScholarshipsManagemen
 import CreateScholarship from './pages/external-admin/CreateScholarship';
 import EditScholarship from './pages/external-admin/EditScholarship';
 
-// Public Scholarship Pages
-import ScholarshipList from './pages/scholarships/ScholarshipList';
-import ScholarshipDetail from './pages/scholarships/ScholarshipDetail';
-import ScholarshipApplication from './pages/scholarships/ScholarshipApplication';
-import ApplicationSuccess from './pages/scholarships/ApplicationSuccess';
+// Public scholarship pages were replaced by Discover; legacy URLs redirect below.
 
-// Job Pages
-import JobList from './pages/jobs/JobList';
-import JobDetails from './pages/jobs/JobDetails';
+// Job pages
 import PostJob from './pages/jobs/PostJob';
-import JobApply from './pages/jobs/JobApply';
-import TestApplyRoute from './pages/TestApplyRoute';
+import AIOpportunityComposer from './pages/employer/AIOpportunityComposer';
 
 // Application Pages
-import MyApplications from './pages/applications/MyApplications';
 
-// Job Seeker Pages
-import EnhancedJobSeekerProfile from './pages/jobseeker/EnhancedProfile';
+// Job Seeker Pages (legacy profile/dashboard/applications/CV routes redirect
+// to the unified career workspace; account settings still live here)
 import ProfileSettings from './pages/jobseeker/ProfileSettings';
-import ApplicationsDashboard from './pages/jobseeker/ApplicationsDashboard';
-import CVBuilder from './pages/jobseeker/CVBuilder';
 
 // Company Pages
 import CompanyProfileManagement from './pages/company/CompanyProfileManagement';
@@ -85,13 +89,17 @@ import ExternalAdminRoute from './components/auth/ExternalAdminRoute';
 import AnyAdminRoute from './components/auth/AnyAdminRoute';
 import AuthInitializer from './components/auth/AuthInitializer';
 import EmployerOnboardingRoute from './components/auth/EmployerOnboardingRoute';
-import TestEmployerComponents from './pages/TestEmployerComponents';
 import EmployerOnboarding from './pages/employer/EmployerOnboarding';
 
 // Analytics
 import GoogleAnalytics from './components/analytics/GoogleAnalytics';
-import { useAdTracking } from './utils/adTracking';
 import FloatingWhatsAppButton from './components/common/FloatingWhatsAppButton';
+
+// Old public detail/apply URLs now live in Discover.
+function LegacyOpportunityRedirect({ kind }) {
+  const { id } = useParams();
+  return <Navigate to={`/discover/${kind}/${id}`} replace />;
+}
 
 function App() {
   // Validate environment configuration on app startup
@@ -111,70 +119,77 @@ function App() {
       <Router>
         <GoogleAnalytics />
         <Routes>
-          {/* Public routes with layout */}
-          <Route path="/" element={<Layout />}>
+          {/* Public landing (career shell) */}
+          <Route path="/" element={<CareerLayout forcePublic />}>
             <Route index element={<Home />} />
-            <Route path="jobs" element={<JobList />} />
-            <Route path="jobs/:id" element={<JobDetails />} />
-            <Route path="scholarships" element={<ScholarshipList />} />
-            <Route path="scholarships/:id" element={<ScholarshipDetail />} />
-            {/* Scholarship application routes - protected */}
-            <Route path="scholarships/:id/apply" element={
-              <ProtectedRoute requiredRole="job_seeker">
-                <ScholarshipApplication />
-              </ProtectedRoute>
-            } />
-            <Route path="scholarships/:id/application-success" element={
-              <ProtectedRoute requiredRole="job_seeker">
-                <ApplicationSuccess />
-              </ProtectedRoute>
-            } />
-            {/* Job application route - protected and nested properly */}
-            <Route path="jobs/:id/apply" element={
-              <ProtectedRoute requiredRole="job_seeker">
-                <JobApply />
-              </ProtectedRoute>
-            } />
+          </Route>
+
+          {/* Opportunity discovery (public header, candidate sidebar when signed in) */}
+          <Route element={<CareerLayout />}>
+            <Route path="discover" element={<Discover />} />
+            <Route path="discover/:kind/:id" element={<OpportunityDetail />} />
+          </Route>
+
+          {/* Legacy public job/scholarship URLs now live in Discover */}
+          <Route element={<CareerLayout />}>
+            <Route path="jobs" element={<Navigate to="/discover" replace />} />
+            <Route path="jobs/post" element={<Navigate to="/employer/jobs/post" replace />} />
+            <Route path="jobs/create" element={<Navigate to="/employer/jobs/create" replace />} />
+            <Route path="jobs/:id/apply" element={<LegacyOpportunityRedirect kind="job" />} />
+            <Route path="jobs/:id" element={<LegacyOpportunityRedirect kind="job" />} />
+            <Route path="scholarships" element={<Navigate to="/discover?types=scholarship" replace />} />
+            <Route path="scholarships/:id/apply" element={<LegacyOpportunityRedirect kind="scholarship" />} />
+            <Route path="scholarships/:id/application-success" element={<LegacyOpportunityRedirect kind="scholarship" />} />
+            <Route path="scholarships/:id" element={<LegacyOpportunityRedirect kind="scholarship" />} />
             <Route path="companies" element={<Companies />} />
             <Route path="companies/:id" element={<CompanyDetail />} />
+            <Route path="profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+            <Route path="applications" element={<Navigate to="/career/applications" replace />} />
+            <Route path="my-applications" element={<Navigate to="/career/applications" replace />} />
+            <Route path="recommendations" element={<Navigate to="/career" replace />} />
           </Route>
 
           {/* Auth routes (no layout) */}
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
-          <Route path="/forgot-password" element={<ForgotPassword />} />
-          <Route path="/reset-password" element={<ResetPassword />} />
-          <Route path="/test-employer" element={<TestEmployerComponents />} />
+          <Route path="/forgot-password" element={<div className="atlas-auth"><ForgotPassword /></div>} />
+          <Route path="/reset-password" element={<div className="atlas-auth"><ResetPassword /></div>} />
 
           {/* Common Dashboard Route - automatically routes to correct dashboard based on user role */}
           <Route path="/dashboard" element={
             <ProtectedRoute>
-              <Dashboard />
+              <CareerLayout>
+                <Dashboard />
+              </CareerLayout>
             </ProtectedRoute>
           } />
 
-          {/* Protected user routes with layout */}
-          <Route path="/" element={
-            <ProtectedRoute>
-              <Layout />
+          {/* AI-powered career workspace */}
+          <Route path="/career" element={
+            <ProtectedRoute requiredRole="job_seeker">
+              <CareerLayout />
             </ProtectedRoute>
           }>
-            <Route path="profile" element={<Profile />} />
-            <Route path="applications" element={<MyApplications />} />
-            <Route path="my-applications" element={<MyApplications />} />
-            <Route path="recommendations" element={
-              <div className="container mx-auto px-4 py-20 text-center">
-                <h1 className="text-4xl font-bold mb-4">Recommendations</h1>
-                <p className="text-muted-foreground">Coming soon in the next phase!</p>
-              </div>
-            } />
+            <Route index element={<CareerHome />} />
+            <Route path="onboarding" element={<Onboarding />} />
+            <Route path="agent" element={<AgentWorkspace />} />
+            <Route path="applications" element={<CareerApplications />} />
+            <Route path="applications/:kind/:id" element={<CareerApplicationDetail />} />
+            <Route path="saved" element={<CareerSaved />} />
+            <Route path="documents" element={<CareerDocuments />} />
+            <Route path="documents/:id" element={<CareerDocumentDetail />} />
+            <Route path="profile" element={<CareerProfile />} />
+            <Route path="development" element={<CareerDevelopment />} />
+            <Route path="notifications" element={<CareerNotifications />} />
+            <Route path="settings" element={<CareerSettings />} />
+            <Route path="matching" element={<MatchingCriteria />} />
           </Route>
 
-          {/* Employer Routes with EmployerLayout */}
+          {/* Employer Routes with CareerLayout (new Atlas layout) */}
           <Route path="/employer" element={
             <ProtectedRoute requiredRole="employer">
               <EmployerOnboardingRoute>
-                <EmployerLayout />
+                <CareerLayout />
               </EmployerOnboardingRoute>
             </ProtectedRoute>
           }>
@@ -185,6 +200,8 @@ function App() {
             <Route path="company/settings" element={<CompanySettings />} />
             <Route path="jobs/post" element={<PostJob />} />
             <Route path="jobs/create" element={<PostJob />} />
+            <Route path="opportunities/ai" element={<AIOpportunityComposer />} />
+            <Route path="opportunities/edit/:id" element={<AIOpportunityComposer />} />
             <Route path="featured-ads" element={
               <div className="container mx-auto px-4 py-20 text-center">
                 <h1 className="text-4xl font-bold mb-4">Featured Ads</h1>
@@ -205,27 +222,33 @@ function App() {
             <Route path="*" element={<Navigate to="/employer/dashboard" replace />} />
           </Route>
 
-          {/* Job Seeker Routes with JobSeekerLayout */}
+          {/* Job Seeker Routes with CareerLayout (new Atlas layout) */}
           <Route path="/jobseeker" element={
             <ProtectedRoute requiredRole="job_seeker">
-              <JobSeekerLayout />
+              <CareerLayout />
             </ProtectedRoute>
           }>
-            <Route path="dashboard" element={<Dashboard />} />
-            <Route path="profile" element={<EnhancedJobSeekerProfile />} />
+            <Route index element={<Navigate to="/career" replace />} />
+            <Route path="dashboard" element={<Navigate to="/career" replace />} />
+            <Route path="profile" element={<Navigate to="/career/profile" replace />} />
+            <Route path="applications" element={<Navigate to="/career/applications" replace />} />
+            <Route path="cv-builder" element={<Navigate to="/career/documents" replace />} />
+            {/* Account settings retains privacy, avatar and account deletion. */}
             <Route path="settings" element={<ProfileSettings />} />
-            <Route path="applications" element={<ApplicationsDashboard />} />
-            <Route path="cv-builder" element={<CVBuilder />} />
+            <Route path="*" element={<Navigate to="/career" replace />} />
           </Route>
 
-          {/* Admin routes with admin layout */}
+          {/* Admin routes with CareerLayout (new Atlas layout) */}
           <Route path="/admin" element={
             <AdminRoute>
-              <AdminLayout />
+              <CareerLayout />
             </AdminRoute>
           }>
             <Route index element={<AdminDashboard />} />
             <Route path="users" element={<UserManagement />} />
+            <Route path="opportunities" element={<AdminOpportunityReview />} />
+            <Route path="opportunities/edit" element={<AIOpportunityComposer />} />
+            <Route path="categories" element={<AdminCategories />} />
             <Route path="jobs" element={<JobManagement />} />
             <Route path="jobs-enhanced" element={<EnhancedJobManagement />} />
             <Route path="scholarships" element={<AdminScholarshipManagement />} />
@@ -235,6 +258,7 @@ function App() {
             <Route path="cleanup" element={<AdminCleanupManagement />} />
             <Route path="notifications" element={<NotificationManagement />} />
             <Route path="ads" element={<AdminAdsManagement />} />
+            <Route path="reports" element={<AdminReports />} />
             <Route path="analytics" element={<RevenueAnalytics />} />
             <Route path="user-analytics" element={<UserAnalytics />} />
             <Route path="system-health" element={<SystemHealth />} />
@@ -242,10 +266,10 @@ function App() {
             <Route path="settings" element={<AdminSettings />} />
           </Route>
 
-          {/* External Admin routes with external admin layout */}
+          {/* External Admin routes with CareerLayout (new Atlas layout) */}
           <Route path="/external-admin" element={
             <ExternalAdminRoute>
-              <ExternalAdminLayout />
+              <CareerLayout />
             </ExternalAdminRoute>
           }>
             <Route index element={<ExternalAdminDashboard />} />

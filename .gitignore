@@ -69,15 +69,25 @@ server.log
 
 # Environment variables
 .env
+.env.*
+!.env.template
+!.env.example
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
+# Backups/copies of an env file still hold live credentials.
+*.env.bak*
+.env.bak*
+*.env.*.bak*
 
 # Build outputs
 build/
 dist/
 coverage/
+
+# Browser QA artifacts (playwright-cli runs)
+.playwright/
 
 # Temporary files
 *.tmp
@@ -89,3 +99,9 @@ coverage/
 # yarn.lock
 # Uncomment the next line if you want to ignore pnpm-lock.yaml
 # pnpm-lock.yaml
+
+# runtime artifacts
+backend/instance/
+
+# browser QA output (snapshots, console logs, recordings)
+.playwright-cli/

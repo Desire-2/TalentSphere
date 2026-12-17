@@ -115,6 +115,10 @@ class Scholarship(db.Model):
     is_active = db.Column(db.Boolean, default=True)
     is_featured = db.Column(db.Boolean, default=False)
     is_urgent = db.Column(db.Boolean, default=False)  # Deadline approaching
+
+    # Category-specific structured fields (study level, funding conditions,
+    # team size for competitions, etc.) validated by the opportunity service.
+    details_json = db.Column(db.Text)
     
     # SEO and Promotion
     meta_title = db.Column(db.String(255))
@@ -245,6 +249,7 @@ class Scholarship(db.Model):
             'application_deadline': self.application_deadline.isoformat(),
             'days_until_deadline': self.days_until_deadline(),
             'eligibility_summary': self.get_eligibility_summary(),
+            'details': json.loads(self.details_json) if self.details_json else {},
             'status': self.status,
             'is_active': self.is_active,
             'is_featured': self.is_featured,

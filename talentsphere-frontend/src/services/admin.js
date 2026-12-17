@@ -167,6 +167,24 @@ export const adminService = {
     return response;
   },
 
+  // Opportunity reports (moderation)
+  getReports: async (params = {}) => {
+    const filteredParams = {};
+    Object.keys(params || {}).forEach((key) => {
+      if (params[key] !== '' && params[key] !== null && params[key] !== undefined && params[key] !== 'all') {
+        filteredParams[key] = params[key];
+      }
+    });
+    const queryString = new URLSearchParams(filteredParams).toString();
+    const response = await api.get(`/admin/reports${queryString ? `?${queryString}` : ''}`);
+    return response;
+  },
+
+  updateReport: async (reportId, status) => {
+    const response = await api.put(`/admin/reports/${reportId}`, { status });
+    return response;
+  },
+
   // System Health
   getSystemHealth: async () => {
     const response = await api.get('/admin/system-health');

@@ -14,6 +14,7 @@ import apiService from '../services/api';
 
 // Import the new components
 import DashboardOverview from '../components/employer/DashboardOverview';
+import EmployerOpportunitiesPanel from '../components/employer/EmployerOpportunitiesPanel';
 import JobManagementContainer from '../components/employer/JobManagementContainer';
 import ApplicationManagement from '../components/employer/ApplicationManagement';
 import AnalyticsDashboard from '../components/employer/AnalyticsDashboard';
@@ -276,7 +277,10 @@ const EmployerDashboard = () => {
         </TabsContent>
 
         <TabsContent value="jobs">
-          <JobManagementContainer />
+          <div className="space-y-8">
+            <EmployerOpportunitiesPanel />
+            <JobManagementContainer />
+          </div>
         </TabsContent>
 
         <TabsContent value="applications">

@@ -477,21 +477,25 @@ const JobViewModal = ({
                 {/* Analytics Tab */}
                 {activeTab === 'analytics' && (
                   <div className="p-6">
-                    <h4 className="text-lg font-medium text-gray-900 mb-6">Job Performance Analytics</h4>
-                    
-                    {analytics ? (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        {/* Add analytics charts and data here */}
-                        <div className="text-center py-8">
-                          <BarChart3 className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                          <p className="text-gray-500">Analytics coming soon</p>
-                        </div>
+                    <h4 className="text-lg font-medium text-gray-900 mb-6">Job performance</h4>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                      <div className="rounded-xl border border-gray-200 bg-white p-4">
+                        <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Views</p>
+                        <p className="mt-2 text-2xl font-semibold text-gray-900">{job?.view_count ?? 0}</p>
                       </div>
+                      <div className="rounded-xl border border-gray-200 bg-white p-4">
+                        <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Applications</p>
+                        <p className="mt-2 text-2xl font-semibold text-gray-900">{job?.application_count ?? applications.length ?? 0}</p>
+                      </div>
+                      <div className="rounded-xl border border-gray-200 bg-white p-4">
+                        <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Featured</p>
+                        <p className="mt-2 text-2xl font-semibold text-gray-900">{job?.is_featured ? 'Yes' : 'No'}</p>
+                      </div>
+                    </div>
+                    {analytics && (analytics.views_over_time || analytics.applications_over_time) ? (
+                      <p className="mt-4 text-sm text-gray-500">Detailed time-series analytics will appear here when the analytics endpoint returns trend data.</p>
                     ) : (
-                      <div className="text-center py-8">
-                        <BarChart3 className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                        <p className="text-gray-500">No analytics data available</p>
-                      </div>
+                      <p className="mt-4 text-sm text-gray-500">Showing available job metrics from the current record.</p>
                     )}
                   </div>
                 )}

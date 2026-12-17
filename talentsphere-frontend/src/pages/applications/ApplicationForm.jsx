@@ -134,7 +134,7 @@ const ApplicationForm = () => {
           <p className="text-gray-600 mb-8">Only job seekers can apply for jobs. Current role: {user?.role}</p>
           <div className="space-x-4">
             <Button variant="outline" asChild>
-              <Link to="/jobs">Browse Jobs</Link>
+              <Link to="/discover">Browse Jobs</Link>
             </Button>
             <Button asChild>
               <Link to="/profile">Update Profile</Link>
@@ -424,7 +424,7 @@ const ApplicationForm = () => {
           <p className="text-gray-600 mb-8">{error}</p>
           <div className="space-x-4">
             <Button variant="outline" asChild>
-              <Link to="/jobs">Browse Jobs</Link>
+              <Link to="/discover">Browse Jobs</Link>
             </Button>
             <Button asChild>
               <Link to="/my-applications">My Applications</Link>
@@ -455,7 +455,7 @@ const ApplicationForm = () => {
               <Link to="/my-applications">View My Applications</Link>
             </Button>
             <Button variant="outline" asChild>
-              <Link to="/jobs">Browse More Jobs</Link>
+              <Link to="/discover">Browse More Jobs</Link>
             </Button>
           </div>
         </div>

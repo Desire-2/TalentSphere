@@ -92,7 +92,7 @@ class CVBuilderService:
             print(f"[CV Builder] Prompt length: {len(prompt)} characters")
             
             # Generate CV content using AI
-            response_text = self.api_client.make_request_with_retry(prompt)
+            response_text = self.api_client.make_request_with_retry(prompt, max_tokens=8192)
             print(f"[CV Builder] ✅ AI response received ({len(response_text)} chars)")
             
             # Parse AI response
@@ -238,7 +238,7 @@ Return the same JSON structure with only the text content improved. Return raw J
 CV JSON:
 {json.dumps(cv_data, ensure_ascii=True)}"""
 
-            response_text = self.api_client.make_request_with_retry(prompt, max_retries=2)
+            response_text = self.api_client.make_request_with_retry(prompt, max_retries=2, max_tokens=8192)
             humanized_candidate = self.parser.parse_cv_response(response_text)
             humanized_candidate = self.parser.normalize_cv_structure(humanized_candidate)
 
@@ -407,7 +407,7 @@ CV JSON:
                 )
                 
                 # Generate section content
-                response = self.api_client.make_request_with_retry(prompt)
+                response = self.api_client.make_request_with_retry(prompt, max_tokens=8192)
                 section_content = self.parser.parse_cv_response(response)
                 
                 # Merge into CV

@@ -378,9 +378,6 @@ const Register = () => {
     });
     const termsAccepted = watch('terms_accepted');
     const hasNoErrors = !errors.role && !errors.first_name && !errors.last_name && !errors.email && !errors.password && !errors.terms_accepted;
-    console.log('canProceedToStep2 - hasValues:', hasValues, 'termsAccepted:', termsAccepted, 'hasNoErrors:', hasNoErrors);
-    console.log('form values:', basicFields.map(field => ({ [field]: watch(field) })));
-    console.log('errors:', { role: errors.role, first_name: errors.first_name, last_name: errors.last_name, email: errors.email, password: errors.password, terms_accepted: errors.terms_accepted });
     return hasValues && termsAccepted && hasNoErrors;
   };
 
@@ -416,24 +413,12 @@ const Register = () => {
     try {
       clearError();
       
-      console.log('🔍 Form submission debug:');
-      console.log('Selected role:', selectedRole);
-      console.log('All form data:', data);
-      console.log('Watch values check:', {
-        role: watch('role'),
-        job_title: watch('job_title'),
-        company_name: watch('company_name'),
-        industry: watch('industry'),
-        company_size: watch('company_size'),
-        company_type: watch('company_type')
-      });
       
       // Add marketing consent
       data.marketing_consent = agreedToMarketing;
       
       // Basic validation for required fields
       if (data.role === 'employer') {
-        console.log('🏢 Validating employer data...');
         
         // Get the latest values directly from the form
         const formValues = {
@@ -444,28 +429,17 @@ const Register = () => {
           company_type: watch('company_type')
         };
         
-        console.log('Form values from watch:', formValues);
         
         // Update data with latest form values
         Object.assign(data, formValues);
         
-        console.log('Updated data with form values:', {
-          job_title: data.job_title,
-          company_name: data.company_name,
-          industry: data.industry,
-          company_size: data.company_size,
-          company_type: data.company_type
-        });
         
         // Company details are collected during onboarding, only job_title is required here.
         const requiredFields = ['job_title'];
         const missingFields = requiredFields.filter(field => !data[field] || data[field] === '');
         
         if (missingFields.length > 0) {
-          console.error('❌ Missing required employer fields:', missingFields);
-          // Don't return, let's try to continue and see what the backend says
-        } else {
-          console.log('✅ All required employer fields are present');
+          // Company details are collected during onboarding; only job_title is required here.
         }
       }
       
@@ -482,7 +456,6 @@ const Register = () => {
         delete cleanedData.profile_picture;
       }
       
-      console.log('🧹 Cleaned data for submission:', cleanedData);
       
       const response = await registerUser(cleanedData);
 
@@ -525,777 +498,241 @@ const Register = () => {
   };
 
   return (
-    <div className="min-h-screen py-12 px-4 sm:px-6 lg:px-8" style={{ background: '#0D1B2E' }}>
-      <div className="max-w-2xl mx-auto">
-        {/* ── Page header: logo + title ── */}
-        <div className="text-center mb-8">
-          <div className="flex justify-center mb-5">
-            <div className="relative">
-              <div className="absolute -inset-1 rounded-2xl" style={{ border: '1.5px solid rgba(44,181,194,0.45)' }} />
-              <div className="relative w-[110px] h-[82px] rounded-xl overflow-hidden" style={{ background: 'white', boxShadow: '0 6px 28px rgba(13,33,81,0.14)' }}>
-                <img src="/logo-192.png" alt="AfriTech Bridge" className="w-full h-full object-contain p-2" />
-              </div>
-            </div>
+    <div className="atlas-ui min-h-screen bg-[#F6F6F4] text-[#101319]">
+      <div className="mx-auto grid min-h-screen w-full max-w-[1280px] lg:grid-cols-[0.95fr_1.05fr]">
+        {/* Left panel */}
+        <div className="relative hidden overflow-hidden border-r border-white/10 bg-[#0B1C3A] p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-14">
+          <div className="pointer-events-none absolute inset-0">
+            <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#3ECFB2]/12 blur-3xl" />
+            <div className="absolute bottom-0 left-0 h-64 w-64 rounded-full bg-[#F07C2E]/10 blur-3xl" />
+            <div className="absolute inset-0 opacity-[0.06]" style={{ backgroundImage: 'linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)', backgroundSize: '56px 56px' }} />
           </div>
-          <div className="flex items-center justify-center gap-2 mb-3">
-            <div className="w-10 h-[3px] rounded-full" style={{ background: '#2CB5C2' }} />
-            <div className="w-4 h-[3px] rounded-full" style={{ background: '#F26522' }} />
-          </div>
-          <h1 className="text-3xl font-extrabold text-white">
-            Join AfriTech Opportunities
-          </h1>
-          <p className="mt-1.5 text-gray-400">Create your account and start your journey</p>
+          <div className="relative">
+            <Link to="/" className="inline-flex items-center gap-3 text-white no-underline">
+              <img src="/logo-192.png" alt="AfriTech Bridge" className="h-10 w-10 rounded-[10px] bg-white object-contain p-1" />
+              <span className="flex flex-col leading-none">
+                <span className="font-['Inter_Tight',Inter,sans-serif] text-[17px] font-semibold tracking-[-0.03em]">AfriTech <span className="text-[#3ECFB2]">Bridge</span></span>
+                <span className="mt-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/55">Opportunities</span>
+              </span>
+            </Link>
 
-          {/* Enhanced Progress Bar */}
-          <div className="mt-6 max-w-md mx-auto">
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center space-x-2">
-                <Sparkles className="w-4 h-4 animate-pulse" style={{ color: '#2CB5C2' }} />
-                <span className="text-sm font-semibold" style={{ color: '#2CB5C2' }}>Progress</span>
-              </div>
-              <div className="flex items-center space-x-1">
-                <span className="text-sm font-medium" style={{ color: '#F26522' }}>{calculateProgress()}%</span>
-                {calculateProgress() === 100 && (
-                  <Crown className="w-4 h-4 text-yellow-500 animate-bounce" />
-                )}
-              </div>
-            </div>
-            <div className="relative">
-              <Progress 
-                value={calculateProgress()} 
-                className={`h-3 transition-all duration-700 ease-out ${isAnimating ? 'opacity-70' : 'opacity-100'}`} 
-              />
-              <div 
-                className="absolute top-0 left-0 h-3 rounded-full transition-all duration-1000 ease-out opacity-90"
-                style={{ background: 'linear-gradient(90deg, #2CB5C2 0%, #F26522 100%)', width: `${calculateProgress()}%` }}
-              />
-              {calculateProgress() > 0 && (
-                <div className="absolute -top-1 right-0 flex items-center">
-                  <div className="animate-pulse">
-                    <Zap className="w-3 h-3 text-yellow-400" />
+            <p className="mb-5 mt-16 inline-flex items-center gap-2 rounded-full border border-white/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#3ECFB2]">Create your account</p>
+            <h1 className="font-['Inter_Tight',Inter,sans-serif] mt-5 max-w-[560px] text-[clamp(2.4rem,4.5vw,3.25rem)] font-medium leading-[1.03] tracking-[-0.035em] text-white">
+              Build your <span className="text-[#3ECFB2]">career path</span> with clarity.
+            </h1>
+            <p className="mt-6 max-w-[480px] text-[15px] leading-relaxed text-white/65">
+              Join AfriTech Bridge to discover opportunities, track applications, and use an AI career agent grounded in your real profile.
+            </p>
+
+            <div className="mt-10 space-y-4">
+              {[
+                ['For job seekers', 'Personalized matching, career profile, documents, and application tracking.'],
+                ['For employers', 'Post opportunities and manage hiring from one workspace.'],
+                ['Built for trust', 'No fabricated metrics, no fake automation — just clear next steps.'],
+              ].map(([title, desc]) => (
+                <div key={title} className="flex gap-4 border-t border-white/10 pt-4">
+                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#3ECFB2]" />
+                  <div>
+                    <p className="text-[14px] font-medium text-white">{title}</p>
+                    <p className="mt-1 text-[13px] leading-[1.7] text-white/62">{desc}</p>
                   </div>
                 </div>
-              )}
+              ))}
             </div>
           </div>
-          
-          {/* Enhanced Step Indicator */}
-          <div className="flex items-center justify-center mt-6 space-x-4">
-            <div className={`flex items-center transition-all duration-300 ${currentStep >= 1 ? 'scale-105 text-white' : 'text-gray-400 scale-100'}`}>
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 font-bold text-sm ${
-                currentStep >= 1 
-                  ? 'text-white shadow-lg' 
-                  : 'bg-white/20 text-gray-300'
-              }`} style={currentStep >= 1 ? { background: 'linear-gradient(135deg, #111111 0%, #333333 100%)' } : {}}>
-                {currentStep > 1 ? (
-                  <CheckCircle2 className="w-5 h-5" />
-                ) : (
-                  '1'
-                )}
-              </div>
-              <span className="ml-3 text-sm font-semibold">Basic Info</span>
-            </div>
-            <div className={`w-16 h-[2px] rounded-full transition-all duration-500 ${
-              currentStep >= 2 
-                ? '' 
-                : 'bg-white/20'
-            }`} style={currentStep >= 2 ? { background: 'linear-gradient(90deg, #111111, #2CB5C2)' } : {}} />
-            <div className={`flex items-center transition-all duration-300 ${currentStep >= 2 ? 'scale-105 text-white' : 'text-gray-400 scale-100'}`}>
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 font-bold text-sm ${
-                currentStep >= 2 
-                  ? 'text-white shadow-lg' 
-                  : 'bg-white/20 text-gray-300'
-              }`} style={currentStep >= 2 ? { background: 'linear-gradient(135deg, #111111 0%, #333333 100%)' } : {}}>
-                2
-              </div>
-              <span className="ml-3 text-sm font-semibold">Details</span>
-            </div>
-          </div>
+          <p className="relative text-[12px] text-white/45">© {new Date().getFullYear()} AfriTech Bridge.</p>
         </div>
 
-        {/* Registration Form */}
-        <div className="rounded-2xl overflow-hidden" style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)' }}>
-          <div className="h-[3px]" style={{ background: 'linear-gradient(90deg, #111111 0%, #2CB5C2 50%, #F26522 100%)' }} />
-          <div className="p-8">
-          <div className="text-center pb-4">
-            <h2 className="text-2xl font-bold text-white">{getStepTitle()}</h2>
-            <p className="text-base text-gray-400 mt-1">{getStepDescription()}</p>
-          </div>
-          <div>
+        {/* Right / form panel */}
+        <div className="flex items-start justify-center px-4 py-8 sm:px-8 sm:py-12 lg:overflow-y-auto lg:px-12 lg:py-10">
+          <div className="w-full max-w-[620px]">
+            <div className="mb-8 flex items-center justify-between lg:hidden">
+              <Link to="/" className="inline-flex items-center gap-2.5 text-[#101319] no-underline">
+                <img src="/logo-192.png" alt="AfriTech Bridge" className="h-10 w-10 rounded-[10px] object-contain" />
+                <span className="font-['Inter_Tight',Inter,sans-serif] text-[17px] font-semibold tracking-[-0.03em]">AfriTech <span className="text-[#1F9C86]">Bridge</span></span>
+              </Link>
+              <Link to="/login" className="text-[13px] font-medium text-[#2F343D] no-underline hover:text-[#101319]">Sign in</Link>
+            </div>
+
+            <p className="atlas-label">Get started</p>
+            <h2 className="atlas-display mt-4 text-[clamp(2rem,4vw,3rem)] text-[#101319]">
+              Create your <span className="atlas-serif">account</span>
+            </h2>
+            <p className="mt-3 text-[15px] leading-[1.75] text-[#4D525C]">
+              {getStepDescription() || 'It only takes a minute.'}
+            </p>
+
+            {/* Progress / steps */}
+            <div className="mt-8 flex items-center gap-3">
+              {[1, 2].map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => { if (s < currentStep) setCurrentStep(s); }}
+                  className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors ${currentStep === s ? 'bg-[#101319] text-white' : currentStep > s ? 'bg-[#EAF8F5] text-[#1F6F6A]' : 'bg-[#ECEAE6] text-[#4D525C]'}`}
+                >
+                  <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${currentStep === s ? 'bg-white/15' : currentStep > s ? 'bg-[#3ECFB2]/20' : 'bg-black/5'}`}>
+                    {currentStep > s ? <CheckCircle2 className="h-3.5 w-3.5" /> : s}
+                  </span>
+                  {s === 1 ? 'Basic info' : 'Details'}
+                </button>
+              ))}
+              <span className="ml-auto text-[12px] font-medium text-[#3C414C]">{calculateProgress()}% complete</span>
+            </div>
+            <div className="mt-3 h-1 overflow-hidden rounded-full bg-[#DDDBD6]">
+              <div className="h-full rounded-full bg-[#101319] transition-all duration-500" style={{ width: `${calculateProgress()}%` }} />
+            </div>
+
             {redirectMessage && (
-              <Alert className="mb-6 rounded-xl border-0" style={{ background: 'rgba(44,181,194,0.08)', borderLeft: '4px solid #2CB5C2' }}>
-                <AlertCircle className="h-4 w-4" style={{ color: '#2CB5C2' }} />
-                <AlertDescription style={{ color: 'white' }}>
-                  {redirectMessage}
-                </AlertDescription>
+              <Alert className="mt-6 rounded-[14px] border-[#3ECFB2]/25 bg-[#F3FBF9] text-[#1F6F6A]">
+                <Info className="h-4 w-4" />
+                <AlertDescription>{redirectMessage}</AlertDescription>
+              </Alert>
+            )}
+            {error && (
+              <Alert variant="destructive" className="mt-6 rounded-[14px]">
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
 
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-              {error && (
-                <Alert variant="destructive" className="border-red-200 bg-red-50">
-                  <AlertCircle className="h-4 w-4" />
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              )}
-
+            <form onSubmit={handleSubmit(onSubmit)} className="mt-8 space-y-6">
               {currentStep === 1 && (
                 <div className="space-y-6">
-                  {/* Profile Picture Upload */}
-                  <div className="flex justify-center">
-                    <div className="relative">
-                      <div className="w-24 h-24 rounded-full flex items-center justify-center overflow-hidden shadow-lg transition-all"
-                        style={profilePictureUrl
-                          ? { border: '4px solid white' }
-                          : { border: '3px solid rgba(44,181,194,0.5)', background: 'rgba(44,181,194,0.06)' }
-                        }
-                      >
-                        {profilePictureUrl ? (
-                          <img src={profilePictureUrl} alt="Profile" className="w-full h-full object-cover" />
-                        ) : (
-                          <Camera className="w-8 h-8" style={{ color: '#2CB5C2' }} />
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => document.getElementById('profile-picture').click()}
-                        className="absolute bottom-0 right-0 w-8 h-8 rounded-full flex items-center justify-center text-white shadow-lg transition-colors hover:opacity-90"
-                        style={{ background: '#111111' }}
-                      >
-                        <Upload className="w-4 h-4" />
-                      </button>
-                      <input
-                        id="profile-picture"
-                        type="file"
-                        accept="image/*"
-                        onChange={handleProfilePictureChange}
-                        className="hidden"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Enhanced Role Selection */}
-                  <div className="space-y-6">
-                    <div className="text-center">
-                      <Label className="text-xl font-bold text-white">
-                        Choose Your Journey
-                      </Label>
-                      <p className="text-sm text-gray-300 mt-1">Select how you want to use AfriTech Opportunities</p>
-                    </div>
+                  {/* Role */}
+                  <div className="space-y-3">
+                    <Label className="text-[13px] font-medium text-[#2F343D]">I am joining as <span className="text-[#B85C5C]">*</span></Label>
                     <RadioGroup
                       value={selectedRole || ''}
-                      onValueChange={(value) => {
-                        setValue('role', value);
-                        console.log('Role changed to:', value);
-                      }}
-                      className="grid grid-cols-1 sm:grid-cols-2 gap-6"
+                      onValueChange={(value) => setValue('role', value)}
+                      className="grid grid-cols-1 gap-3 sm:grid-cols-2"
                     >
-                      <div
-                        onMouseEnter={() => setHoveredRole('job_seeker')}
-                        onMouseLeave={() => setHoveredRole(null)}
-                        className="relative group"
-                      >
-                        <RadioGroupItem
-                          value="job_seeker"
-                          id="job_seeker"
-                          className="peer sr-only"
-                        />
-                        <Label
-                          htmlFor="job_seeker"
-                          className={`flex flex-col items-center justify-center rounded-2xl border-2 p-8 cursor-pointer transition-all duration-300 transform ${
-                            selectedRole === 'job_seeker'
-                              ? 'scale-105 shadow-xl'
-                              : hoveredRole === 'job_seeker'
-                              ? 'shadow-lg'
-                              : 'border-white/10 hover:shadow-md'
-                          }`}
-                          style={
-                            selectedRole === 'job_seeker'
-                              ? { borderColor: '#2CB5C2', background: 'linear-gradient(135deg, rgba(44,181,194,0.08) 0%, rgba(13,33,81,0.05) 100%)', boxShadow: '0 8px 30px rgba(44,181,194,0.20)' }
-                              : hoveredRole === 'job_seeker'
-                              ? { borderColor: 'rgba(44,181,194,0.45)', background: 'rgba(44,181,194,0.04)' }
-                              : {}
-                          }
+                      {[
+                        { value: 'job_seeker', icon: Users, title: 'Job seeker', desc: 'Find opportunities and grow your career', active: 'border-[#3ECFB2] bg-[#F3FBF9]', iconColor: '#238C8A' },
+                        { value: 'employer', icon: Building, title: 'Employer', desc: 'Hire talent and manage opportunities', active: 'border-[#F07C2E] bg-[#FFF8F3]', iconColor: '#C96A2B' },
+                      ].map((opt) => (
+                        <label
+                          key={opt.value}
+                          htmlFor={`role-${opt.value}`}
+                          className={`relative flex cursor-pointer items-start gap-4 rounded-[16px] border p-4 transition-colors ${selectedRole === opt.value ? opt.active : 'border-[#D2D1CD] bg-white hover:border-[#101319]/35 shadow-[0_1px_0_rgba(16,19,25,0.03)]'}`}
                         >
-                          <div className={`relative transition-all duration-300 ${
-                            selectedRole === 'job_seeker' || hoveredRole === 'job_seeker' ? 'animate-pulse' : ''
-                          }`}>
-                            <Users
-                              className="mb-4 h-10 w-10 transition-all duration-300"
-                              style={{ color: selectedRole === 'job_seeker' ? '#111111' : '#2CB5C2', transform: selectedRole === 'job_seeker' ? 'scale(1.1)' : 'scale(1)' }}
-                            />
-                            {selectedRole === 'job_seeker' && (
-                              <div className="absolute -top-2 -right-2">
-                                <Sparkles className="w-5 h-5 text-yellow-400 animate-spin" />
-                              </div>
-                            )}
+                          <RadioGroupItem value={opt.value} id={`role-${opt.value}`} className="sr-only" />
+                          <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#E7E6E2] bg-[#F6F6F4]" style={{ color: opt.iconColor }}>
+                            <opt.icon className="h-5 w-5" />
                           </div>
-                          <span
-                            className="text-xl font-bold transition-all duration-300"
-                            style={{ color: selectedRole === 'job_seeker' ? 'white' : 'rgba(255,255,255,0.7)' }}
-                          >
-                            Job Seeker
-                          </span>
-                          <span className="text-sm text-gray-300 mt-2 text-center leading-relaxed">
-                            Discover amazing opportunities and build your career
-                          </span>
-                          <div className="flex items-center mt-3 space-x-2">
-                            <TrendingUp className="w-4 h-4 text-green-500" />
-                            <Award className="w-4 h-4 text-purple-500" />
-                            <Heart className="w-4 h-4 text-red-500" />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[14px] font-medium text-[#101319]">{opt.title}</p>
+                            <p className="mt-1 text-[12px] leading-[1.6] text-[#5D6370]">{opt.desc}</p>
                           </div>
-                        </Label>
-                        {selectedRole === 'job_seeker' && (
-                          <div className="absolute -top-1 -right-1">
-                            <div className="text-white rounded-full p-1" style={{ background: '#2CB5C2' }}>
-                              <CheckCircle2 className="w-4 h-4" />
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                      
-                      <div
-                        onMouseEnter={() => setHoveredRole('employer')}
-                        onMouseLeave={() => setHoveredRole(null)}
-                        className="relative group"
-                      >
-                        <RadioGroupItem
-                          value="employer"
-                          id="employer"
-                          className="peer sr-only"
-                        />
-                        <Label
-                          htmlFor="employer"
-                          className={`flex flex-col items-center justify-center rounded-2xl border-2 p-8 cursor-pointer transition-all duration-300 transform ${
-                            selectedRole === 'employer'
-                              ? 'scale-105 shadow-xl'
-                              : hoveredRole === 'employer'
-                              ? 'shadow-lg'
-                              : 'border-white/10 hover:shadow-md'
-                          }`}
-                          style={
-                            selectedRole === 'employer'
-                              ? { borderColor: '#F26522', background: 'linear-gradient(135deg, rgba(242,101,34,0.07) 0%, rgba(13,33,81,0.04) 100%)', boxShadow: '0 8px 30px rgba(242,101,34,0.18)' }
-                              : hoveredRole === 'employer'
-                              ? { borderColor: 'rgba(242,101,34,0.4)', background: 'rgba(242,101,34,0.03)' }
-                              : {}
-                          }
-                        >
-                          <div className={`relative transition-all duration-300 ${
-                            selectedRole === 'employer' || hoveredRole === 'employer' ? 'animate-pulse' : ''
-                          }`}>
-                            <Building
-                              className="mb-4 h-10 w-10 transition-all duration-300"
-                              style={{ color: selectedRole === 'employer' ? '#F26522' : '#F5823E', transform: selectedRole === 'employer' ? 'scale(1.1)' : 'scale(1)' }}
-                            />
-                            {selectedRole === 'employer' && (
-                              <div className="absolute -top-2 -right-2">
-                                <Crown className="w-5 h-5 text-yellow-400 animate-bounce" />
-                              </div>
-                            )}
-                          </div>
-                          <span
-                            className="text-xl font-bold transition-all duration-300"
-                            style={{ color: selectedRole === 'employer' ? '#F26522' : '#374151' }}
-                          >
-                            Employer
-                          </span>
-                          <span className="text-sm text-gray-300 mt-2 text-center leading-relaxed">
-                            Find and hire exceptional talent for your organization
-                          </span>
-                          <div className="flex items-center mt-3 space-x-2">
-                            <Target className="w-4 h-4 text-blue-500" />
-                            <Rocket className="w-4 h-4 text-orange-500" />
-                            <Gift className="w-4 h-4 text-pink-500" />
-                          </div>
-                        </Label>
-                        {selectedRole === 'employer' && (
-                          <div className="absolute -top-1 -right-1">
-                            <div className="text-white rounded-full p-1" style={{ background: '#F26522' }}>
-                              <CheckCircle2 className="w-4 h-4" />
-                            </div>
-                          </div>
-                        )}
-                      </div>
+                          {selectedRole === opt.value && <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" style={{ color: opt.iconColor }} />}
+                        </label>
+                      ))}
                     </RadioGroup>
-                    {/* Hidden input for form validation */}
-                    <input 
-                      type="hidden" 
-                      {...register('role')}
-                      value={selectedRole}
-                    />
-                    {errors.role && (
-                      <p className="text-sm text-red-600 flex items-center gap-2">
-                        <AlertCircle className="w-4 h-4" />
-                        {errors.role.message}
-                      </p>
-                    )}
+                    <input type="hidden" {...register('role')} value={selectedRole} />
+                    {errors.role && <p className="text-[12px] text-[#B85C5C]">{errors.role.message}</p>}
                   </div>
 
-                  {/* Enhanced Name Fields */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                    <div className={`space-y-3 transition-all duration-300 ${
-                      focusedField === 'first_name' ? 'scale-105' : 'scale-100'
-                    }`}>
-                      <Label htmlFor="first_name" className="flex items-center gap-2 text-sm font-semibold">
-                        <User className="w-4 h-4" style={{ color: '#2CB5C2' }} />
-                        First name <span className="text-red-500">*</span>
-                        <button
-                          type="button"
-                          onClick={() => toggleTooltip('first_name')}
-                          className="ml-1 p-0.5 hover:bg-gray-100 rounded transition-colors"
-                        >
-                          <HelpCircle className="w-3 h-3 text-gray-400" />
-                        </button>
-                      </Label>
-                      <div className="relative">
-                        <Input
-                          id="first_name"
-                          placeholder="Enter your first name"
-                          {...register('first_name')}
-                          onFocus={() => handleFieldFocus('first_name')}
-                          onBlur={() => setFocusedField(null)}
-                          className={`transition-all duration-300 ${
-                            errors.first_name 
-                              ? 'border-red-500 focus:border-red-500 bg-red-50' 
-                              : focusedField === 'first_name'
-                              ? 'border-[#2CB5C2] focus:border-[#2CB5C2] shadow-lg bg-[#1a3040] text-white'
-                              : 'border-white/10 hover:border-white/25 focus:border-[#2CB5C2] bg-[#162236] text-white'
-                          }`}
-                        />
-                        {focusedField === 'first_name' && !errors.first_name && (
-                          <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
-                            <MousePointer className="w-4 h-4 animate-pulse" style={{ color: '#2CB5C2' }} />
-                          </div>
-                        )}
-                      </div>
-                      {showTooltips.first_name && (
-                        <div className="text-xs p-2 rounded-lg border" style={{ color: '#2CB5C2', background: 'rgba(44,181,194,0.12)', borderColor: 'rgba(44,181,194,0.4)' }}>
-                          💡 Enter your legal first name as it appears on official documents
-                        </div>
-                      )}
-                      {errors.first_name && (
-                        <p className="text-sm text-red-600 flex items-center gap-2 animate-pulse">
-                          <AlertCircle className="w-4 h-4" />
-                          {errors.first_name.message}
-                        </p>
-                      )}
+                  {/* Profile picture (optional) */}
+                  <div className="flex items-center gap-4">
+                    <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border border-[#D2D1CD] bg-[#F0EFEB]">
+                      {profilePictureUrl ? <img src={profilePictureUrl} alt="Profile" className="h-full w-full object-cover" /> : <Camera className="h-5 w-5 text-[#5D6370]" />}
                     </div>
-                    
-                    <div className={`space-y-3 transition-all duration-300 ${
-                      focusedField === 'last_name' ? 'scale-105' : 'scale-100'
-                    }`}>
-                      <Label htmlFor="last_name" className="flex items-center gap-2 text-sm font-semibold">
-                        <User className="w-4 h-4" style={{ color: '#2CB5C2' }} />
-                        Last name <span className="text-red-500">*</span>
-                        <button
-                          type="button"
-                          onClick={() => toggleTooltip('last_name')}
-                          className="ml-1 p-0.5 hover:bg-gray-100 rounded transition-colors"
-                        >
-                          <HelpCircle className="w-3 h-3 text-gray-400" />
-                        </button>
-                      </Label>
-                      <div className="relative">
-                        <Input
-                          id="last_name"
-                          placeholder="Enter your last name"
-                          {...register('last_name')}
-                          onFocus={() => handleFieldFocus('last_name')}
-                          onBlur={() => setFocusedField(null)}
-                          className={`transition-all duration-300 ${
-                            errors.last_name 
-                              ? 'border-red-500 focus:border-red-500 bg-red-50' 
-                              : focusedField === 'last_name'
-                              ? 'border-[#2CB5C2] focus:border-[#2CB5C2] shadow-lg bg-[#1a3040] text-white'
-                              : 'border-white/10 hover:border-white/25 focus:border-[#2CB5C2] bg-[#162236] text-white'
-                          }`}
-                        />
-                        {focusedField === 'last_name' && !errors.last_name && (
-                          <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
-                            <MousePointer className="w-4 h-4 animate-pulse" style={{ color: '#2CB5C2' }} />
-                          </div>
-                        )}
-                      </div>
-                      {showTooltips.last_name && (
-                        <div className="text-xs p-2 rounded-lg border" style={{ color: '#2CB5C2', background: 'rgba(44,181,194,0.12)', borderColor: 'rgba(44,181,194,0.4)' }}>
-                          💡 Enter your family name or surname
-                        </div>
-                      )}
-                      {errors.last_name && (
-                        <p className="text-sm text-red-600 flex items-center gap-2 animate-pulse">
-                          <AlertCircle className="w-4 h-4" />
-                          {errors.last_name.message}
-                        </p>
-                      )}
+                    <div>
+                      <p className="text-[13px] font-medium text-[#101319]">Profile photo <span className="font-normal text-[#5D6370]">(optional)</span></p>
+                      <button type="button" onClick={() => document.getElementById('profile-picture').click()} className="mt-1 text-[12px] font-medium text-[#1F9C86] underline underline-offset-2">Upload photo</button>
+                      <input id="profile-picture" type="file" accept="image/*" onChange={handleProfilePictureChange} className="hidden" />
                     </div>
                   </div>
 
-                  {/* Enhanced Email Field */}
-                  <div className={`space-y-3 transition-all duration-300 ${
-                    focusedField === 'email' ? 'scale-105' : 'scale-100'
-                  }`}>
-                    <Label htmlFor="email" className="flex items-center gap-2 text-sm font-semibold">
-                      <Mail className="w-4 h-4" style={{ color: '#2CB5C2' }} />
-                      Email address <span className="text-red-500">*</span>
-                      <button
-                        type="button"
-                        onClick={() => toggleTooltip('email')}
-                        className="ml-1 p-0.5 hover:bg-gray-100 rounded transition-colors"
-                      >
-                        <HelpCircle className="w-3 h-3 text-gray-400" />
-                      </button>
-                    </Label>
-                    <div className="relative">
-                      <Input
-                        id="email"
-                        type="email"
-                        autoComplete="email"
-                        placeholder="your.email@example.com"
-                        {...register('email')}
-                        onFocus={() => handleFieldFocus('email')}
-                        onBlur={() => setFocusedField(null)}
-                        className={`transition-all duration-300 ${
-                          errors.email 
-                            ? 'border-red-500 focus:border-red-500 bg-red-50' 
-                            : focusedField === 'email'
-                            ? 'border-[#2CB5C2] focus:border-[#2CB5C2] shadow-lg bg-[#1a3040] text-white'
-                            : 'border-white/10 hover:border-white/25 focus:border-[#2CB5C2] bg-[#162236] text-white'
-                        }`}
-                      />
-                      {focusedField === 'email' && !errors.email && (
-                        <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
-                          <Mail className="w-4 h-4 animate-pulse" style={{ color: '#2CB5C2' }} />
-                        </div>
-                      )}
+                  {/* Name */}
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="first_name" className="text-[13px] font-medium text-[#2F343D]">First name <span className="text-[#B85C5C]">*</span></Label>
+                      <Input id="first_name" placeholder="First name" {...register('first_name')} onFocus={() => handleFieldFocus('first_name')} onBlur={() => setFocusedField(null)} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" />
+                      {errors.first_name && <p className="text-[12px] text-[#B85C5C]">{errors.first_name.message}</p>}
                     </div>
-                    {showTooltips.email && (
-                      <div className="text-xs p-2 rounded-lg border" style={{ color: '#2CB5C2', background: 'rgba(44,181,194,0.12)', borderColor: 'rgba(44,181,194,0.4)' }}>
-                        💡 Use a valid email address for account verification and communications
-                      </div>
-                    )}
-                    {errors.email && (
-                      <p className="text-sm text-red-600 flex items-center gap-2 animate-pulse">
-                        <AlertCircle className="w-4 h-4" />
-                        {errors.email.message}
-                      </p>
-                    )}
+                    <div className="space-y-2">
+                      <Label htmlFor="last_name" className="text-[13px] font-medium text-[#2F343D]">Last name <span className="text-[#B85C5C]">*</span></Label>
+                      <Input id="last_name" placeholder="Last name" {...register('last_name')} onFocus={() => handleFieldFocus('last_name')} onBlur={() => setFocusedField(null)} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" />
+                      {errors.last_name && <p className="text-[12px] text-[#B85C5C]">{errors.last_name.message}</p>}
+                    </div>
                   </div>
 
-                  {/* Enhanced Password Field */}
-                  <div className={`space-y-3 transition-all duration-300 ${
-                    focusedField === 'password' ? 'scale-105' : 'scale-100'
-                  }`}>
-                    <Label htmlFor="password" className="flex items-center gap-2 text-sm font-semibold">
-                      <Shield className="w-4 h-4" style={{ color: '#2CB5C2' }} />
-                      Password <span className="text-red-500">*</span>
-                      <button
-                        type="button"
-                        onClick={() => toggleTooltip('password')}
-                        className="ml-1 p-0.5 hover:bg-gray-100 rounded transition-colors"
-                      >
-                        <HelpCircle className="w-3 h-3 text-gray-400" />
-                      </button>
-                    </Label>
-                    <div className="relative">
-                      <Input
-                        id="password"
-                        type={showPassword ? 'text' : 'password'}
-                        autoComplete="new-password"
-                        placeholder="Create a strong password"
-                        {...register('password')}
-                        onFocus={() => handleFieldFocus('password')}
-                        onBlur={() => setFocusedField(null)}
-                        className={`pr-12 transition-all duration-300 ${
-                          errors.password 
-                            ? 'border-red-500 focus:border-red-500 bg-red-50' 
-                            : focusedField === 'password'
-                            ? 'border-[#2CB5C2] focus:border-[#2CB5C2] shadow-lg bg-[#1a3040] text-white'
-                            : 'border-white/10 hover:border-white/25 focus:border-[#2CB5C2] bg-[#162236] text-white'
-                        }`}
-                      />
-                      <div className="absolute inset-y-0 right-0 flex items-center pr-3 space-x-2">
-                        {focusedField === 'password' && !errors.password && (
-                          <Lock className="w-4 h-4 animate-pulse" style={{ color: '#2CB5C2' }} />
-                        )}
-                        <button
-                          type="button"
-                          className="hover:text-blue-600 transition-colors p-1 rounded"
-                          onClick={() => setShowPassword(!showPassword)}
-                        >
-                          {showPassword ? (
-                            <EyeOff className="h-4 w-4 text-gray-400 hover:text-blue-500" />
-                          ) : (
-                            <Eye className="h-4 w-4 text-gray-400 hover:text-blue-500" />
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                    
-                    {showTooltips.password && (
-                      <div className="text-xs p-3 rounded-lg border" style={{ color: '#2CB5C2', background: 'rgba(44,181,194,0.12)', borderColor: 'rgba(44,181,194,0.4)' }}>
-                        🔒 Strong passwords have:
-                        <ul className="mt-1 space-y-1 text-xs">
-                          <li>• At least 8 characters</li>
-                          <li>• Mix of uppercase and lowercase</li>
-                          <li>• Numbers and special characters</li>
-                        </ul>
-                      </div>
-                    )}
-
-                    {/* Enhanced Password Strength Indicator */}
-                    {watchedPassword && (
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-medium text-gray-300">Password Strength</span>
-                          <span className={`font-bold ${
-                            passwordStrength >= 80 ? 'text-green-400' :
-                            passwordStrength >= 60 ? 'text-yellow-400' :
-                            passwordStrength >= 40 ? 'text-orange-400' : 'text-red-600'
-                          }`}>
-                            {passwordStrength >= 80 ? 'Strong 💪' :
-                             passwordStrength >= 60 ? 'Good 👍' :
-                             passwordStrength >= 40 ? 'Fair 🤔' : 'Weak 😟'}
-                          </span>
-                        </div>
-                        <div className="relative">
-                          <div className="flex space-x-1 h-2 bg-white/10 rounded-full overflow-hidden">
-                            <div 
-                              className={`h-full transition-all duration-700 ease-out ${
-                                passwordStrength >= 80 ? 'bg-gradient-to-r from-green-500 to-emerald-500' :
-                                passwordStrength >= 60 ? 'bg-gradient-to-r from-yellow-500 to-orange-500' :
-                                passwordStrength >= 40 ? 'bg-gradient-to-r from-orange-500 to-red-500' : 
-                                'bg-gradient-to-r from-red-500 to-red-600'
-                              }`}
-                              style={{ width: `${passwordStrength}%` }}
-                            />
-                          </div>
-                          {passwordStrength >= 80 && (
-                            <div className="absolute right-0 -top-1">
-                              <Sparkles className="w-3 h-3 text-green-500 animate-bounce" />
-                            </div>
-                          )}
-                        </div>
-                        <div className="grid grid-cols-2 gap-2 text-xs">
-                          <div className={`flex items-center gap-1 ${
-                            watchedPassword.length >= 8 ? 'text-green-400' : 'text-gray-400'
-                          }`}>
-                            {watchedPassword.length >= 8 ? 
-                              <CheckCircle2 className="w-3 h-3" /> : 
-                              <X className="w-3 h-3" />
-                            }
-                            8+ characters
-                          </div>
-                          <div className={`flex items-center gap-1 ${
-                            /[A-Z]/.test(watchedPassword) && /[a-z]/.test(watchedPassword) ? 'text-green-400' : 'text-gray-400'
-                          }`}>
-                            {/[A-Z]/.test(watchedPassword) && /[a-z]/.test(watchedPassword) ? 
-                              <CheckCircle2 className="w-3 h-3" /> : 
-                              <X className="w-3 h-3" />
-                            }
-                            Mixed case
-                          </div>
-                          <div className={`flex items-center gap-1 ${
-                            /\d/.test(watchedPassword) ? 'text-green-400' : 'text-gray-400'
-                          }`}>
-                            {/\d/.test(watchedPassword) ? 
-                              <CheckCircle2 className="w-3 h-3" /> : 
-                              <X className="w-3 h-3" />
-                            }
-                            Numbers
-                          </div>
-                          <div className={`flex items-center gap-1 ${
-                            /[^A-Za-z0-9]/.test(watchedPassword) ? 'text-green-400' : 'text-gray-400'
-                          }`}>
-                            {/[^A-Za-z0-9]/.test(watchedPassword) ? 
-                              <CheckCircle2 className="w-3 h-3" /> : 
-                              <X className="w-3 h-3" />
-                            }
-                            Special chars
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                    
-                    {errors.password && (
-                      <p className="text-sm text-red-600 flex items-center gap-2 animate-pulse">
-                        <AlertCircle className="w-4 h-4" />
-                        {errors.password.message}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Confirm Password */}
                   <div className="space-y-2">
-                    <Label htmlFor="confirm_password" className="flex items-center gap-2 text-sm font-semibold">
-                      <Lock className="w-4 h-4" style={{ color: '#2CB5C2' }} />
-                      Confirm Password <span className="text-red-500">*</span>
-                    </Label>
-                    <div className="relative">
-                      <Input
-                        id="confirm_password"
-                        type={showConfirmPassword ? 'text' : 'password'}
-                        autoComplete="new-password"
-                        placeholder="Re-enter your password"
-                        {...register('confirm_password')}
-                        className={`pr-12 transition-all duration-300 ${
-                          errors.confirm_password
-                            ? 'border-red-500 focus:border-red-500 bg-red-50'
-                            : 'border-white/10 hover:border-white/25 focus:border-[#2CB5C2] bg-[#162236] text-white'
-                        }`}
-                      />
-                      <div className="absolute inset-y-0 right-0 flex items-center pr-3">
-                        <button
-                          type="button"
-                          className="hover:text-blue-600 transition-colors p-1 rounded"
-                          onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                        >
-                          {showConfirmPassword ? (
-                            <EyeOff className="h-4 w-4 text-gray-400 hover:text-blue-500" />
-                          ) : (
-                            <Eye className="h-4 w-4 text-gray-400 hover:text-blue-500" />
-                          )}
+                    <Label htmlFor="email" className="text-[13px] font-medium text-[#2F343D]">Email address <span className="text-[#B85C5C]">*</span></Label>
+                    <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" {...register('email')} onFocus={() => handleFieldFocus('email')} onBlur={() => setFocusedField(null)} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" />
+                    {errors.email && <p className="text-[12px] text-[#B85C5C]">{errors.email.message}</p>}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="password" className="text-[13px] font-medium text-[#2F343D]">Password <span className="text-[#B85C5C]">*</span></Label>
+                      <div className="relative">
+                        <Input id="password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="Create a password" {...register('password')} onFocus={() => handleFieldFocus('password')} onBlur={() => setFocusedField(null)} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 pr-11 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" />
+                        <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#5D6370] hover:text-[#101319]" aria-label={showPassword ? 'Hide password' : 'Show password'}>
+                          {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                         </button>
                       </div>
+                      {errors.password && <p className="text-[12px] text-[#B85C5C]">{errors.password.message}</p>}
                     </div>
-                    {errors.confirm_password && (
-                      <p className="text-sm text-red-600 flex items-center gap-2 animate-pulse">
-                        <AlertCircle className="w-4 h-4" />
-                        {errors.confirm_password.message}
-                      </p>
-                    )}
+                    <div className="space-y-2">
+                      <Label htmlFor="confirm_password" className="text-[13px] font-medium text-[#2F343D]">Confirm password <span className="text-[#B85C5C]">*</span></Label>
+                      <div className="relative">
+                        <Input id="confirm_password" type={showConfirmPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="Re-enter password" {...register('confirm_password')} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 pr-11 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" />
+                        <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#5D6370] hover:text-[#101319]" aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}>
+                          {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        </button>
+                      </div>
+                      {errors.confirm_password && <p className="text-[12px] text-[#B85C5C]">{errors.confirm_password.message}</p>}
+                    </div>
                   </div>
 
-                  {/* Phone */}
+                  {/* Password strength (honest, simple) */}
+                  {watchedPassword && (
+                    <div className="rounded-[12px] border border-[#DDDBD6] bg-[#FBFAF7] px-4 py-3">
+                      <div className="flex items-center justify-between text-[12px]">
+                        <span className="text-[#5D6370]">Password strength</span>
+                        <span className={passwordStrength >= 80 ? 'text-[#1F6F6A]' : passwordStrength >= 50 ? 'text-[#A0621A]' : 'text-[#B85C5C]'}>
+                          {passwordStrength >= 80 ? 'Strong' : passwordStrength >= 50 ? 'Fair' : 'Weak'}
+                        </span>
+                      </div>
+                      <div className="mt-2 h-1 overflow-hidden rounded-full bg-[#DDDBD6]">
+                        <div className={`h-full rounded-full transition-all ${passwordStrength >= 80 ? 'bg-[#3ECFB2]' : passwordStrength >= 50 ? 'bg-[#F07C2E]' : 'bg-[#D97070]'}`} style={{ width: `${passwordStrength}%` }} />
+                      </div>
+                      <p className="mt-2 text-[11px] text-[#5D6370]">Use 8+ characters with upper/lowercase, a number, and a symbol.</p>
+                    </div>
+                  )}
+
                   <div className="space-y-2">
-                    <Label htmlFor="phone" className="flex items-center gap-2">
-                      <Phone className="w-4 h-4" />
-                      Phone number (optional)
-                    </Label>
-                    <Input
-                      id="phone"
-                      type="tel"
-                      placeholder="+1 (555) 123-4567"
-                      {...register('phone')}
-                      className="border-white/10 bg-[#162236] text-white"
-                    />
+                    <Label htmlFor="phone" className="text-[13px] font-medium text-[#2F343D]">Phone number <span className="font-normal text-[#5D6370]">(optional)</span></Label>
+                    <Input id="phone" type="tel" placeholder="+254 700 000 000" {...register('phone')} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" />
                   </div>
 
-                  {/* Enhanced Terms and Conditions */}
-                  <div className="space-y-6 p-6 rounded-2xl border" style={{ background: 'rgba(44,181,194,0.05)', borderColor: 'rgba(44,181,194,0.2)' }}>
-                    <div className="flex items-center gap-3 mb-4">
-                      <Shield className="w-5 h-5" style={{ color: '#2CB5C2' }} />
-                      <h3 className="font-semibold text-gray-200">Legal & Privacy</h3>
-                    </div>
-                    
-                    <div className={`flex items-start space-x-4 p-4 rounded-xl transition-all duration-300 ${
-                      watch('terms_accepted') 
-                        ? 'bg-green-50 border border-green-200' 
-                        : errors.terms_accepted
-                        ? 'bg-red-50 border border-red-200 animate-pulse'
-                        : 'bg-[#162236] border border-white/10 hover:border-[#2CB5C2] text-white'
-                    }`}>
-                      <div className="relative">
-                        <Checkbox
-                          id="terms"
-                          checked={watch('terms_accepted') || false}
-                          onCheckedChange={(checked) => setValue('terms_accepted', checked)}
-                          className="mt-1"
-                        />
-                        {watch('terms_accepted') && (
-                          <div className="absolute -top-1 -right-1">
-                            <CheckCircle2 className="w-4 h-4 text-green-500 animate-pulse" />
-                          </div>
-                        )}
-                      </div>
-                      <Label htmlFor="terms" className="text-sm leading-relaxed flex-1">
-                        I agree to TalentSphere's{' '}
-                        <Link 
-                          to="/terms" 
-                          className="text-blue-600 hover:text-blue-800 underline font-semibold hover:bg-blue-100 px-1 rounded transition-all"
-                        >
-                          Terms of Service
-                        </Link>{' '}
-                        and{' '}
-                        <Link 
-                          to="/privacy" 
-                          className="text-blue-600 hover:text-blue-800 underline font-semibold hover:bg-blue-100 px-1 rounded transition-all"
-                        >
-                          Privacy Policy
-                        </Link>
-                        <div className="flex items-center gap-2 mt-2 text-xs text-gray-300">
-                          <Lock className="w-3 h-3" />
-                          <span>Your data is secure and protected</span>
-                        </div>
-                      </Label>
-                    </div>
-                    
-                    {errors.terms_accepted && (
-                      <div className="bg-red-50 border border-red-200 p-3 rounded-lg animate-pulse">
-                        <p className="text-sm text-red-600 flex items-center gap-2 font-medium">
-                          <AlertCircle className="w-4 h-4" />
-                          {errors.terms_accepted.message}
-                        </p>
-                      </div>
-                    )}
-
-                    <div className={`flex items-start space-x-4 p-4 rounded-xl transition-all duration-300 ${
-                      agreedToMarketing 
-                        ? 'bg-blue-50 border border-blue-200' 
-                        : 'bg-[#162236] border border-white/10 hover:border-[#2CB5C2] text-white'
-                    }`}>
-                      <div className="relative">
-                        <Checkbox
-                          id="marketing"
-                          checked={agreedToMarketing}
-                          onCheckedChange={setAgreedToMarketing}
-                          className="mt-1"
-                        />
-                        {agreedToMarketing && (
-                          <div className="absolute -top-1 -right-1">
-                            <Heart className="w-4 h-4 text-pink-500 animate-pulse" />
-                          </div>
-                        )}
-                      </div>
-                      <Label htmlFor="marketing" className="text-sm leading-relaxed flex-1">
-                        I'd like to receive updates about new features and opportunities via email
-                        <div className="flex items-center gap-2 mt-2 text-xs text-gray-300">
-                          <Gift className="w-3 h-3" />
-                          <span>Get early access to new features and job alerts</span>
-                        </div>
-                      </Label>
-                    </div>
-                  </div>
-
-                  {/* Enhanced Navigation */}
-                  <div className="flex justify-end">
-                    <Button
-                      type="button"
-                      onClick={nextStep}
-                      disabled={!canProceedToStep2()}
-                      className={`relative overflow-hidden group transition-all duration-300 transform ${
-                        !canProceedToStep2()
-                          ? 'bg-white/10 text-gray-400 cursor-not-allowed'
-                          : 'text-white shadow-lg hover:shadow-xl hover:scale-105'
-                      } px-8 py-3 rounded-xl font-semibold flex items-center gap-2`}
-                      style={canProceedToStep2() ? { background: 'linear-gradient(135deg, #F26522 0%, #F5823E 100%)' } : {}}
-                    >
-                      <span className="relative z-10 flex items-center gap-2">
-                        {!canProceedToStep2() ? (
-                          <>
-                            <Lock className="w-4 h-4" />
-                            Complete Required Fields
-                          </>
-                        ) : (
-                          <>
-                            Continue to Next Step
-                            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                          </>
-                        )}
+                  {/* Terms */}
+                  <div className="space-y-3 rounded-[16px] border border-[#DDDBD6] bg-[#FBFAF7] p-4">
+                    <label className="flex items-start gap-3 text-[13px] leading-[1.7] text-[#3C414C]">
+                      <Checkbox id="terms" checked={watch('terms_accepted') || false} onCheckedChange={(checked) => setValue('terms_accepted', checked)} className="mt-0.5" />
+                      <span>
+                        I agree to the{' '}
+                        <a href="https://afritechbridge.online/terms" target="_blank" rel="noreferrer" className="font-medium text-[#101319] underline underline-offset-2">Terms of Service</a>
+                        {' '}and{' '}
+                        <a href="https://afritechbridge.online/privacy" target="_blank" rel="noreferrer" className="font-medium text-[#101319] underline underline-offset-2">Privacy Policy</a>.
+                        <span className="text-[#B85C5C]"> *</span>
                       </span>
-                      {canProceedToStep2() && (
-                        <div className="absolute inset-0 bg-gradient-to-r from-purple-600 to-pink-600 opacity-0 group-hover:opacity-20 transition-opacity duration-300" />
-                      )}
+                    </label>
+                    {errors.terms_accepted && <p className="text-[12px] text-[#B85C5C]">{errors.terms_accepted.message}</p>}
+                    <label className="flex items-start gap-3 text-[13px] leading-[1.7] text-[#5D6370]">
+                      <Checkbox id="marketing" checked={agreedToMarketing} onCheckedChange={setAgreedToMarketing} className="mt-0.5" />
+                      <span>Send me occasional product updates and opportunity alerts. <span className="text-[#5D6370]">(optional)</span></span>
+                    </label>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4 pt-2">
+                    <p className="text-[13px] text-[#3C414C]">
+                      Already have an account? <Link to="/login" state={(() => { const fromState = location.state?.from; const returnTo = extractReturnUrl(location); const payload = {}; const formattedFrom = typeof fromState === 'string' ? { pathname: fromState } : fromState; if (formattedFrom) payload.from = formattedFrom; if (returnTo) payload.returnTo = returnTo; return Object.keys(payload).length ? payload : undefined; })()} className="font-medium text-[#101319] underline decoration-[#101319]/25 underline-offset-4 hover:decoration-[#101319]">Sign in</Link>
+                    </p>
+                    <Button type="button" onClick={nextStep} disabled={!canProceedToStep2()} className="inline-flex h-11 items-center justify-center gap-2 rounded-[14px] bg-[#101319] px-6 text-[14px] font-medium text-white transition-colors hover:bg-[#2A2E36] disabled:cursor-not-allowed disabled:opacity-50">
+                      Continue <ArrowRight className="ml-2 h-4 w-4" />
                     </Button>
                   </div>
                 </div>
@@ -1305,530 +742,153 @@ const Register = () => {
                 <div className="space-y-6">
                   {selectedRole === 'employer' ? (
                     <>
-                      {/* Professional Information */}
                       <div className="space-y-4">
-                        <div className="flex items-center gap-3 mb-4 pb-3 border-b border-gray-100">
-                          <div className="w-1 h-6 rounded-full flex-shrink-0" style={{ background: '#2CB5C2' }} />
-                          <Briefcase className="w-5 h-5" style={{ color: '#2CB5C2' }} />
-                          <h3 className="text-lg font-semibold" style={{ color: 'white' }}>Professional Information</h3>
+                        <div className="border-b border-[#DDDBD6] pb-3">
+                          <p className="text-[14px] font-medium text-[#101319]">Professional information</p>
+                          <p className="mt-1 text-[12px] text-[#5D6370]">Your role at the organization.</p>
                         </div>
-                        
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                           <div className="space-y-2">
-                            <Label htmlFor="job_title" className="flex items-center gap-2">
-                              Job Title <span className="text-red-500">*</span>
-                            </Label>
-                            <Input
-                              id="job_title"
-                              placeholder="HR Manager"
-                              {...register('job_title')}
-                              className={errors.job_title ? 'border-red-500' : 'border-white/10 bg-[#162236] text-white'}
-                            />
-                            {errors.job_title && (
-                              <p className="text-sm text-red-600 flex items-center gap-2">
-                                <AlertCircle className="w-4 h-4" />
-                                {errors.job_title.message}
-                              </p>
-                            )}
+                            <Label htmlFor="job_title" className="text-[13px] font-medium text-[#2F343D]">Job title <span className="text-[#B85C5C]">*</span></Label>
+                            <Input id="job_title" placeholder="e.g. HR Manager" {...register('job_title')} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" />
+                            {errors.job_title && <p className="text-[12px] text-[#B85C5C]">{errors.job_title.message}</p>}
                           </div>
-                          
                           <div className="space-y-2">
-                            <Label htmlFor="department">Department</Label>
-                            <Input
-                              id="department"
-                              placeholder="Human Resources"
-                              {...register('department')}
-                              className="border-white/10 bg-[#162236] text-white"
-                            />
+                            <Label htmlFor="department" className="text-[13px] font-medium text-[#2F343D]">Department</Label>
+                            <Input id="department" placeholder="e.g. Human Resources" {...register('department')} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" />
                           </div>
-
                           <div className="space-y-2">
-                            <Label htmlFor="work_phone">Work Phone</Label>
-                            <Input
-                              id="work_phone"
-                              type="tel"
-                              placeholder="+1 (555) 123-4567"
-                              {...register('work_phone')}
-                              className="border-white/10 bg-[#162236] text-white"
-                            />
+                            <Label htmlFor="work_phone" className="text-[13px] font-medium text-[#2F343D]">Work phone</Label>
+                            <Input id="work_phone" type="tel" placeholder="+254 700 000 000" {...register('work_phone')} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" />
                           </div>
-
                           <div className="space-y-2">
-                            <Label htmlFor="work_email">Work Email</Label>
-                            <Input
-                              id="work_email"
-                              type="email"
-                              placeholder="john.doe@company.com"
-                              {...register('work_email')}
-                              className={errors.work_email ? 'border-red-500' : 'border-white/10 bg-[#162236] text-white'}
-                            />
-                            {errors.work_email && (
-                              <p className="text-sm text-red-600 flex items-center gap-2">
-                                <AlertCircle className="w-4 h-4" />
-                                {errors.work_email.message}
-                              </p>
-                            )}
+                            <Label htmlFor="work_email" className="text-[13px] font-medium text-[#2F343D]">Work email</Label>
+                            <Input id="work_email" type="email" placeholder="name@company.com" {...register('work_email')} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" />
+                            {errors.work_email && <p className="text-[12px] text-[#B85C5C]">{errors.work_email.message}</p>}
                           </div>
                         </div>
-
-                        <div className="flex items-center space-x-3">
-                          <Checkbox
-                            id="hiring_authority"
-                            {...register('hiring_authority')}
-                          />
-                          <Label htmlFor="hiring_authority" className="text-sm">
-                            I have hiring authority in my organization
-                          </Label>
-                        </div>
+                        <label className="flex items-center gap-3 text-[13px] text-[#3C414C]">
+                          <Checkbox id="hiring_authority" {...register('hiring_authority')} />
+                          <span>I have hiring authority in my organization</span>
+                        </label>
                       </div>
 
-                      <Separator />
-
-                      {/* Company Information */}
-                      <div className="space-y-4">
-                        <div className="flex items-center gap-3 mb-4 pb-3 border-b border-gray-100">
-                          <div className="w-1 h-6 rounded-full flex-shrink-0" style={{ background: '#F26522' }} />
-                          <Building className="w-5 h-5" style={{ color: '#F26522' }} />
-                          <h3 className="text-lg font-semibold" style={{ color: 'white' }}>Company Information</h3>
+                      <div className="space-y-4 border-t border-[#DDDBD6] pt-6">
+                        <div className="pb-1">
+                          <p className="text-[14px] font-medium text-[#101319]">Company information</p>
+                          <p className="mt-1 text-[12px] text-[#5D6370]">Helps candidates recognize your organization.</p>
                         </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                           <div className="space-y-2">
-                            <Label htmlFor="company_name" className="flex items-center gap-2">
-                              Company Name <span className="text-red-500">*</span>
-                            </Label>
-                            <Input
-                              id="company_name"
-                              placeholder="Acme Corporation"
-                              {...register('company_name')}
-                              className={errors.company_name ? 'border-red-500' : 'border-white/10 bg-[#162236] text-white'}
-                            />
-                            {errors.company_name && (
-                              <p className="text-sm text-red-600 flex items-center gap-2">
-                                <AlertCircle className="w-4 h-4" />
-                                {errors.company_name.message}
-                              </p>
-                            )}
+                            <Label htmlFor="company_name" className="text-[13px] font-medium text-[#2F343D]">Company name</Label>
+                            <Input id="company_name" placeholder="Company name" {...register('company_name')} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" />
                           </div>
-
                           <div className="space-y-2">
-                            <Label htmlFor="industry" className="flex items-center gap-2">
-                              Industry <span className="text-red-500">*</span>
-                            </Label>
-                            <Select onValueChange={(value) => {
-                              console.log('🏭 Industry selected:', value);
-                              setValue('industry', value);
-                              trigger('industry');
-                            }}>
-                              <SelectTrigger className={errors.industry ? 'border-red-500' : 'border-white/10 bg-[#162236] text-white'}>
-                                <SelectValue placeholder="Select industry" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {industries.map((industry) => (
-                                  <SelectItem key={industry} value={industry.toLowerCase().replace(/\s+/g, '_')}>
-                                    {industry}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
+                            <Label className="text-[13px] font-medium text-[#2F343D]">Industry</Label>
+                            <Select onValueChange={(value) => { setValue('industry', value); trigger('industry'); }}>
+                              <SelectTrigger className="h-11 rounded-[12px] border-[#D2D1CD] bg-white text-[14px] text-[#101319] shadow-none focus:ring-0"><SelectValue placeholder="Select industry" /></SelectTrigger>
+                              <SelectContent>{industries.map((industry) => (<SelectItem key={industry} value={industry.toLowerCase().replace(/\s+/g, '_')}>{industry}</SelectItem>))}</SelectContent>
                             </Select>
-                            {/* Hidden input for form registration */}
                             <input type="hidden" {...register('industry')} />
-                            {errors.industry && (
-                              <p className="text-sm text-red-600 flex items-center gap-2">
-                                <AlertCircle className="w-4 h-4" />
-                                {errors.industry.message}
-                              </p>
-                            )}
                           </div>
-
                           <div className="space-y-2">
-                            <Label htmlFor="company_size" className="flex items-center gap-2">
-                              Company Size <span className="text-red-500">*</span>
-                            </Label>
-                            <Select onValueChange={(value) => {
-                              console.log('📏 Company size selected:', value);
-                              setValue('company_size', value);
-                              trigger('company_size');
-                            }}>
-                              <SelectTrigger className={errors.company_size ? 'border-red-500' : 'border-white/10 bg-[#162236] text-white'}>
-                                <SelectValue placeholder="Select company size" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {companySizes.map((size) => (
-                                  <SelectItem key={size} value={size.toLowerCase().replace(/\s+/g, '_')}>
-                                    {size}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
+                            <Label className="text-[13px] font-medium text-[#2F343D]">Company size</Label>
+                            <Select onValueChange={(value) => { setValue('company_size', value); trigger('company_size'); }}>
+                              <SelectTrigger className="h-11 rounded-[12px] border-[#D2D1CD] bg-white text-[14px] text-[#101319] shadow-none focus:ring-0"><SelectValue placeholder="Select size" /></SelectTrigger>
+                              <SelectContent>{companySizes.map((size) => (<SelectItem key={size} value={size.toLowerCase().replace(/\s+/g, '_')}>{size}</SelectItem>))}</SelectContent>
                             </Select>
-                            {/* Hidden input for form registration */}
                             <input type="hidden" {...register('company_size')} />
-                            {errors.company_size && (
-                              <p className="text-sm text-red-600 flex items-center gap-2">
-                                <AlertCircle className="w-4 h-4" />
-                                {errors.company_size.message}
-                              </p>
-                            )}
                           </div>
-
                           <div className="space-y-2">
-                            <Label htmlFor="company_type" className="flex items-center gap-2">
-                              Company Type <span className="text-red-500">*</span>
-                            </Label>
-                            <Select onValueChange={(value) => {
-                              console.log('🏢 Company type selected:', value);
-                              setValue('company_type', value);
-                              trigger('company_type');
-                            }}>
-                              <SelectTrigger className={errors.company_type ? 'border-red-500' : 'border-white/10 bg-[#162236] text-white'}>
-                                <SelectValue placeholder="Select company type" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {companyTypes.map((type) => (
-                                  <SelectItem key={type} value={type.toLowerCase().replace(/\s+/g, '_')}>
-                                    {type}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
+                            <Label className="text-[13px] font-medium text-[#2F343D]">Company type</Label>
+                            <Select onValueChange={(value) => { setValue('company_type', value); trigger('company_type'); }}>
+                              <SelectTrigger className="h-11 rounded-[12px] border-[#D2D1CD] bg-white text-[14px] text-[#101319] shadow-none focus:ring-0"><SelectValue placeholder="Select type" /></SelectTrigger>
+                              <SelectContent>{companyTypes.map((type) => (<SelectItem key={type} value={type.toLowerCase().replace(/\s+/g, '_')}>{type}</SelectItem>))}</SelectContent>
                             </Select>
-                            {/* Hidden input for form registration */}
                             <input type="hidden" {...register('company_type')} />
-                            {errors.company_type && (
-                              <p className="text-sm text-red-600 flex items-center gap-2">
-                                <AlertCircle className="w-4 h-4" />
-                                {errors.company_type.message}
-                              </p>
-                            )}
                           </div>
-
                           <div className="space-y-2">
-                            <Label htmlFor="company_website">Company Website</Label>
-                            <Input
-                              id="company_website"
-                              type="url"
-                              placeholder="https://company.com"
-                              {...register('company_website')}
-                              className={errors.company_website ? 'border-red-500' : 'border-white/10 bg-[#162236] text-white'}
-                            />
-                            {errors.company_website && (
-                              <p className="text-sm text-red-600 flex items-center gap-2">
-                                <AlertCircle className="w-4 h-4" />
-                                {errors.company_website.message}
-                              </p>
-                            )}
+                            <Label htmlFor="company_website" className="text-[13px] font-medium text-[#2F343D]">Website</Label>
+                            <Input id="company_website" type="url" placeholder="https://company.com" {...register('company_website')} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" />
+                            {errors.company_website && <p className="text-[12px] text-[#B85C5C]">{errors.company_website.message}</p>}
                           </div>
-
                           <div className="space-y-2">
-                            <Label htmlFor="founded_year" className="flex items-center gap-2">
-                              <Calendar className="w-4 h-4" />
-                              Founded Year
-                            </Label>
-                            <Input
-                              id="founded_year"
-                              type="number"
-                              min="1800"
-                              max={new Date().getFullYear()}
-                              placeholder={new Date().getFullYear().toString()}
-                              {...register('founded_year', { valueAsNumber: true })}
-                              className="border-white/10 bg-[#162236] text-white"
-                            />
+                            <Label htmlFor="founded_year" className="text-[13px] font-medium text-[#2F343D]">Founded year</Label>
+                            <Input id="founded_year" type="number" min="1800" max={new Date().getFullYear()} placeholder={String(new Date().getFullYear())} {...register('founded_year', { valueAsNumber: true })} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" />
                           </div>
                         </div>
-
                         <div className="space-y-2">
-                          <Label htmlFor="company_description">Company Description</Label>
-                          <Textarea
-                            id="company_description"
-                            placeholder="Brief description of your company..."
-                            rows={3}
-                            {...register('company_description')}
-                            className={errors.company_description ? 'border-red-500' : 'border-white/10 bg-[#162236] text-white'}
-                          />
-                          {errors.company_description && (
-                            <p className="text-sm text-red-600 flex items-center gap-2">
-                              <AlertCircle className="w-4 h-4" />
-                              {errors.company_description.message}
-                            </p>
-                          )}
+                          <Label htmlFor="company_description" className="text-[13px] font-medium text-[#2F343D]">Company description</Label>
+                          <Textarea id="company_description" placeholder="What does your company do?" rows={3} {...register('company_description')} className="rounded-[12px] border-[#D2D1CD] bg-white px-4 py-3 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" />
                         </div>
                       </div>
 
-                      <Separator />
-
-                      {/* Company Location */}
-                      <div className="space-y-4">
-                        <div className="flex items-center gap-3 mb-4 pb-3 border-b border-gray-100">
-                          <div className="w-1 h-6 rounded-full flex-shrink-0" style={{ background: '#2CB5C2' }} />
-                          <MapPin className="w-5 h-5" style={{ color: '#2CB5C2' }} />
-                          <h3 className="text-lg font-semibold" style={{ color: 'white' }}>Company Location</h3>
+                      <div className="space-y-4 border-t border-[#DDDBD6] pt-6">
+                        <div className="pb-1">
+                          <p className="text-[14px] font-medium text-[#101319]">Company location <span className="font-normal text-[#5D6370]">(optional)</span></p>
                         </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                           <div className="space-y-2 sm:col-span-2">
-                            <Label htmlFor="address_line1">Address</Label>
-                            <Input
-                              id="address_line1"
-                              placeholder="123 Business Street"
-                              {...register('address_line1')}
-                              className="border-white/10 bg-[#162236] text-white"
-                            />
+                            <Label htmlFor="address_line1" className="text-[13px] font-medium text-[#2F343D]">Address</Label>
+                            <Input id="address_line1" placeholder="Street address" {...register('address_line1')} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" />
                           </div>
-
-                          <div className="space-y-2">
-                            <Label htmlFor="city">City</Label>
-                            <Input
-                              id="city"
-                              placeholder="San Francisco"
-                              {...register('city')}
-                              className="border-white/10 bg-[#162236] text-white"
-                            />
-                          </div>
-
-                          <div className="space-y-2">
-                            <Label htmlFor="state">State/Province</Label>
-                            <Input
-                              id="state"
-                              placeholder="California"
-                              {...register('state')}
-                              className="border-white/10 bg-[#162236] text-white"
-                            />
-                          </div>
-
-                          <div className="space-y-2">
-                            <Label htmlFor="country">Country</Label>
-                            <Input
-                              id="country"
-                              placeholder="United States"
-                              {...register('country')}
-                              className="border-white/10 bg-[#162236] text-white"
-                            />
-                          </div>
-
-                          <div className="space-y-2">
-                            <Label htmlFor="postal_code">Postal Code</Label>
-                            <Input
-                              id="postal_code"
-                              placeholder="94105"
-                              {...register('postal_code')}
-                              className="border-white/10 bg-[#162236] text-white"
-                            />
-                          </div>
+                          <div className="space-y-2"><Label htmlFor="city" className="text-[13px] font-medium text-[#2F343D]">City</Label><Input id="city" placeholder="City" {...register('city')} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" /></div>
+                          <div className="space-y-2"><Label htmlFor="state" className="text-[13px] font-medium text-[#2F343D]">State / Province</Label><Input id="state" placeholder="State or province" {...register('state')} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" /></div>
+                          <div className="space-y-2"><Label htmlFor="country" className="text-[13px] font-medium text-[#2F343D]">Country</Label><Input id="country" placeholder="Country" {...register('country')} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" /></div>
+                          <div className="space-y-2"><Label htmlFor="postal_code" className="text-[13px] font-medium text-[#2F343D]">Postal code</Label><Input id="postal_code" placeholder="Postal code" {...register('postal_code')} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" /></div>
                         </div>
                       </div>
                     </>
                   ) : (
-                    // Job Seeker Step 2
-                    <>
-                      <div className="space-y-4">
-                        <div className="flex items-center gap-3 mb-4 pb-3 border-b border-gray-100">
-                          <div className="w-1 h-6 rounded-full flex-shrink-0" style={{ background: '#F26522' }} />
-                          <Star className="w-5 h-5" style={{ color: '#F26522' }} />
-                          <h3 className="text-lg font-semibold" style={{ color: 'white' }}>Professional Details</h3>
+                    <div className="space-y-4">
+                      <div className="border-b border-[#DDDBD6] pb-3">
+                        <p className="text-[14px] font-medium text-[#101319]">Professional details <span className="font-normal text-[#5D6370]">(optional)</span></p>
+                        <p className="mt-1 text-[12px] text-[#5D6370]">You can complete this later in your career profile. It helps improve matching.</p>
+                      </div>
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div className="space-y-2">
+                          <Label htmlFor="desired_position" className="text-[13px] font-medium text-[#2F343D]">Desired role</Label>
+                          <Input id="desired_position" placeholder="e.g. Software Developer" {...register('desired_position')} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" />
                         </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div className="space-y-2">
-                            <Label htmlFor="desired_position">Desired Position</Label>
-                            <Input
-                              id="desired_position"
-                              placeholder="Software Developer"
-                              {...register('desired_position')}
-                              className="border-white/10 bg-[#162236] text-white"
-                            />
-                          </div>
-
-                          <div className="space-y-2">
-                            <Label htmlFor="years_of_experience">Years of Experience</Label>
-                            <Input
-                              id="years_of_experience"
-                              type="number"
-                              min="0"
-                              max="50"
-                              {...register('years_of_experience', { valueAsNumber: true })}
-                              className="border-white/10 bg-[#162236] text-white"
-                            />
-                          </div>
-
-                          <div className="space-y-2 sm:col-span-2">
-                            <Label htmlFor="education_level">Education Level</Label>
-                            <Select onValueChange={(value) => {
-                              setValue('education_level', value);
-                              trigger('education_level');
-                            }}>
-                              <SelectTrigger className="border-white/10 bg-[#162236] text-white">
-                                <SelectValue placeholder="Select education level" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {educationLevels.map((level) => (
-                                  <SelectItem key={level} value={level.toLowerCase().replace(/\s+/g, '_')}>
-                                    {level}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            {/* Hidden input for form registration */}
-                            <input type="hidden" {...register('education_level')} />
-                          </div>
-
-                          <div className="space-y-2 sm:col-span-2">
-                            <Label htmlFor="skills">Skills</Label>
-                            <Textarea
-                              id="skills"
-                              placeholder="JavaScript, React, Node.js, Python..."
-                              rows={3}
-                              {...register('skills')}
-                              className="border-white/10 bg-[#162236] text-white"
-                            />
-                            <p className="text-xs text-gray-300">
-                              Separate skills with commas
-                            </p>
-                          </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="years_of_experience" className="text-[13px] font-medium text-[#2F343D]">Years of experience</Label>
+                          <Input id="years_of_experience" type="number" min="0" max="50" {...register('years_of_experience', { valueAsNumber: true })} className="h-11 rounded-[12px] border-[#D2D1CD] bg-white px-4 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" />
+                        </div>
+                        <div className="space-y-2 sm:col-span-2">
+                          <Label className="text-[13px] font-medium text-[#2F343D]">Education level</Label>
+                          <Select onValueChange={(value) => { setValue('education_level', value); trigger('education_level'); }}>
+                            <SelectTrigger className="h-11 rounded-[12px] border-[#D2D1CD] bg-white text-[14px] text-[#101319] shadow-none focus:ring-0"><SelectValue placeholder="Select education level" /></SelectTrigger>
+                            <SelectContent>{educationLevels.map((level) => (<SelectItem key={level} value={level.toLowerCase().replace(/\s+/g, '_')}>{level}</SelectItem>))}</SelectContent>
+                          </Select>
+                          <input type="hidden" {...register('education_level')} />
+                        </div>
+                        <div className="space-y-2 sm:col-span-2">
+                          <Label htmlFor="skills" className="text-[13px] font-medium text-[#2F343D]">Skills</Label>
+                          <Textarea id="skills" placeholder="e.g. JavaScript, React, Node.js" rows={3} {...register('skills')} className="rounded-[12px] border-[#D2D1CD] bg-white px-4 py-3 text-[14px] text-[#101319] placeholder:text-[#8A9099] shadow-none focus-visible:border-[#101319] focus-visible:ring-0" />
+                          <p className="text-[11px] text-[#5D6370]">Separate skills with commas.</p>
                         </div>
                       </div>
-                    </>
+                    </div>
                   )}
 
-                  {/* Navigation */}
-                  <div className="flex justify-between">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={prevStep}
-                      className="flex items-center gap-2 rounded-xl font-semibold border-2 transition-all hover:bg-white hover:text-[#0D1B2E] hover:border-white"
-                      style={{ borderColor: '#2CB5C2', color: 'white' }}
-                    >
-                      <ArrowLeft className="w-4 h-4" />
-                      Back
+                  <div className="flex items-center justify-between gap-4 border-t border-[#DDDBD6] pt-6">
+                    <Button type="button" variant="outline" onClick={prevStep} className="inline-flex h-11 items-center justify-center gap-2 rounded-[14px] border border-[#D9D8D4] bg-white px-5 text-[14px] font-medium text-[#101319] transition-colors hover:bg-[#F6F6F4]">
+                      <ArrowLeft className="mr-2 h-4 w-4" /> Back
                     </Button>
-
-                    <Button
-                      type="submit"
-                      disabled={isLoading || !canSubmitForm()}
-                      className={`relative overflow-hidden group transition-all duration-500 transform ${
-                        isLoading || !canSubmitForm()
-                          ? 'bg-gray-400 cursor-not-allowed'
-                          : 'shadow-lg hover:shadow-2xl hover:scale-105'
-                      } text-white px-10 py-4 rounded-xl font-bold flex items-center gap-3 min-w-[200px] justify-center`}
-                      style={(!isLoading && canSubmitForm()) ? { background: 'linear-gradient(135deg, #F26522 0%, #F5823E 100%)' } : {}}
-                    >
-                      <div className="relative z-10 flex items-center gap-3">
-                        {isLoading ? (
-                          <>
-                            <Loader2 className="h-5 w-5 animate-spin" />
-                            <span className="animate-pulse">Creating your account...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Rocket className="w-5 h-5 group-hover:animate-bounce" />
-                            <span>Create Account</span>
-                            <Sparkles className="w-5 h-5 group-hover:animate-spin" />
-                          </>
-                        )}
-                      </div>
-                      {!isLoading && (
-                        <>
-                          <div className="absolute inset-0 bg-gradient-to-r from-purple-600 via-pink-600 to-red-600 opacity-0 group-hover:opacity-20 transition-opacity duration-500" />
-                          <div className="absolute inset-0 bg-gradient-to-r from-yellow-400 via-orange-400 to-red-400 opacity-0 group-hover:opacity-10 transition-opacity duration-700" />
-                        </>
-                      )}
+                    <Button type="submit" disabled={isLoading || !canSubmitForm()} className="inline-flex h-11 items-center justify-center gap-2 rounded-[14px] bg-[#101319] px-6 text-[14px] font-medium text-white transition-colors hover:bg-[#2A2E36] disabled:cursor-not-allowed disabled:opacity-50">
+                      {isLoading ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" />Creating account...</>) : (<>Create account <ArrowRight className="ml-2 h-4 w-4" /></>)}
                     </Button>
                   </div>
                 </div>
               )}
             </form>
 
-            {/* Enhanced Login Link */}
-            <div className="mt-10">
-              <div className="relative">
-                <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-gray-200" />
-                </div>
-                <div className="relative flex justify-center text-sm">
-                  <span className="px-6 bg-[#0D1B2E] text-gray-400 font-medium">Already have an account?</span>
-                </div>
-              </div>
-
-              <div className="mt-6 text-center">
-                <Link
-                  to="/login"
-                  state={(() => {
-                    const fromState = location.state?.from;
-                    const returnTo = extractReturnUrl(location);
-                    const payload = {};
-
-                    const formattedFrom = typeof fromState === 'string'
-                      ? { pathname: fromState }
-                      : fromState;
-
-                    if (formattedFrom) {
-                      payload.from = formattedFrom;
-                    }
-
-                    if (returnTo) {
-                      payload.returnTo = returnTo;
-                    }
-
-                    return Object.keys(payload).length ? payload : undefined;
-                  })()}
-                  className="group inline-flex items-center justify-center gap-2 w-full font-semibold transition-all duration-300 px-4 py-2.5 rounded-xl hover:shadow-md hover:bg-white hover:text-[#0D1B2E]"
-                  style={{ color: 'white', border: '2px solid rgba(255,255,255,0.3)' }}
-                >
-                  <User className="w-4 h-4" />
-                  Sign in to your account
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                </Link>
-              </div>
-            </div>
-          </div>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mt-16">
-          <div className="group flex items-center space-x-4 p-6 rounded-2xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-105" style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(44,181,194,0.2)' }}>
-            <div className="flex-shrink-0 p-3 rounded-xl transition-colors duration-300" style={{ background: 'rgba(44,181,194,0.12)' }}>
-              <Shield className="h-6 w-6 group-hover:scale-110 transition-transform duration-300" style={{ color: '#2CB5C2' }} />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-white transition-colors">Secure & Safe</p>
-              <p className="text-xs text-gray-300">Bank-level security protection</p>
-              <div className="flex items-center mt-1">
-                <div className="flex space-x-1">
-                  {[...Array(5)].map((_, i) => (
-                    <div key={i} className="w-1 h-1 bg-blue-400 rounded-full animate-pulse" style={{ animationDelay: `${i * 0.1}s` }} />
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-          
-          <div className="group flex items-center space-x-4 p-6 rounded-2xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-105" style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)' }}>
-            <div className="flex-shrink-0 p-3 rounded-xl transition-colors duration-300" style={{ background: 'rgba(13,33,81,0.08)' }}>
-              <Users className="h-6 w-6 group-hover:scale-110 transition-transform duration-300" style={{ color: 'white' }} />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-white transition-colors">Join 10,000+ Users</p>
-              <p className="text-xs text-gray-300">Fast-growing community</p>
-              <div className="flex items-center mt-1">
-                <TrendingUp className="w-3 h-3 animate-bounce" style={{ color: '#2CB5C2' }} />
-                <span className="text-xs ml-1 font-medium" style={{ color: 'white' }}>+2.5k this month</span>
-              </div>
-            </div>
-          </div>
-          
-          <div className="group flex items-center space-x-4 p-6 rounded-2xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-105" style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(242,101,34,0.25)' }}>
-            <div className="flex-shrink-0 p-3 rounded-xl transition-colors duration-300" style={{ background: 'rgba(242,101,34,0.10)' }}>
-              <Star className="h-6 w-6 group-hover:scale-110 transition-transform duration-300" style={{ color: '#F26522' }} />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-white transition-colors">Top Rated Platform</p>
-              <p className="text-xs text-gray-300">4.9/5 user satisfaction</p>
-              <div className="flex items-center mt-1">
-                <div className="flex space-x-1">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-2 h-2 fill-current group-hover:animate-pulse" style={{ color: '#F26522', animationDelay: `${i * 0.1}s` }} />
-                  ))}
-                </div>
-              </div>
-            </div>
+            <p className="mt-10 text-[12px] leading-[1.7] text-[#7A7F87]">
+              By creating an account you agree to our{' '}
+              <a href="https://afritechbridge.online/terms" className="text-[#3C414C] underline underline-offset-2" target="_blank" rel="noreferrer">Terms</a>
+              {' '}and{' '}
+              <a href="https://afritechbridge.online/privacy" className="text-[#3C414C] underline underline-offset-2" target="_blank" rel="noreferrer">Privacy Policy</a>.
+            </p>
           </div>
         </div>
       </div>
@@ -1837,4 +897,3 @@ const Register = () => {
 };
 
 export default Register;
-

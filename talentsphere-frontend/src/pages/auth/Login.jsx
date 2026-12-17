@@ -3,17 +3,12 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Eye, EyeOff, Loader2, Mail, Lock, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, Mail, Lock, ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
-import { 
-  getAndClearIntendedDestination, 
-  getPostLoginRedirect, 
-  extractReturnUrl, 
-  buildFullPath 
+import {
+  getAndClearIntendedDestination,
+  getPostLoginRedirect,
+  extractReturnUrl
 } from '../../utils/redirectUtils';
 
 const loginSchema = z.object({
@@ -31,16 +26,16 @@ const Login = () => {
   const getRedirectDestination = (user) => {
     // First, try to get stored intended destination
     const storedDestination = getAndClearIntendedDestination();
-    
+
     // Second, check location state for immediate redirect
     const stateDestination = location.state?.from;
-    
+
     // Third, check URL parameters
     const urlReturnTo = extractReturnUrl(location);
-    
+
     // Determine the intended destination
     let intendedDestination = null;
-    
+
     if (storedDestination) {
       intendedDestination = storedDestination;
     } else if (stateDestination) {
@@ -58,10 +53,10 @@ const Login = () => {
         state: null
       };
     }
-    
+
     // Get the final redirect destination
     const redirect = getPostLoginRedirect(user, intendedDestination, '/dashboard');
-    
+
     return {
       pathname: redirect.pathname,
       search: redirect.search,
@@ -81,14 +76,14 @@ const Login = () => {
   const getRedirectMessage = () => {
     const urlReturnTo = extractReturnUrl(location);
     const stateFrom = location.state?.from?.pathname;
-    
+
     if (urlReturnTo && urlReturnTo !== '/dashboard') {
       const url = new URL(urlReturnTo, window.location.origin);
       return `You'll be redirected to ${url.pathname} after signing in.`;
     } else if (stateFrom && stateFrom !== '/dashboard') {
       return `You'll be redirected to ${stateFrom} after signing in.`;
     }
-    
+
     return null;
   };
 
@@ -99,13 +94,13 @@ const Login = () => {
       clearError();
       console.log('Attempting login with:', { email: data.email });
       const response = await login(data);
-      
+
       // Get the redirect destination using enhanced logic
       const user = response.user;
       const redirectDestination = getRedirectDestination(user);
-      
+
       console.log('Login successful, navigating to:', redirectDestination);
-      
+
       // Navigate to the determined destination
       navigate(redirectDestination.pathname + (redirectDestination.search || ''), {
         replace: true,
@@ -118,189 +113,188 @@ const Login = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center py-12 px-6" style={{ background: '#0D1B2E' }}>
-      <div className="max-w-md w-full space-y-8">
-
-        {/* ── Page header: logo + title ── */}
-        <div className="text-center">
-          <div className="flex justify-center mb-5">
-            <div className="relative">
-              <div className="absolute -inset-1 rounded-2xl" style={{ border: '1.5px solid rgba(44,181,194,0.45)' }} />
-              <div className="relative w-[110px] h-[82px] rounded-xl overflow-hidden" style={{ background: 'white', boxShadow: '0 6px 28px rgba(13,33,81,0.14)' }}>
-                <img src="/logo-192.png" alt="AfriTech Bridge" className="w-full h-full object-contain p-2" />
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center justify-center gap-2 mb-3">
-            <div className="w-10 h-[3px] rounded-full" style={{ background: '#2CB5C2' }} />
-            <div className="w-4 h-[3px] rounded-full" style={{ background: '#F26522' }} />
-          </div>
-          <h2 className="text-3xl font-extrabold text-white">Welcome back</h2>
-          <p className="mt-1.5 text-gray-400">Sign in to continue your journey</p>
+    <div className="atlas-ui min-h-screen bg-[#F6F6F4] lg:grid lg:grid-cols-[1.05fr_1fr]">
+      {/* Editorial panel */}
+      <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#0B1C3A] p-10 text-white lg:flex xl:p-14">
+        <div className="absolute inset-0 opacity-[0.16] [background-image:linear-gradient(rgba(255,255,255,.35)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.35)_1px,transparent_1px)] [background-size:72px_72px]" />
+        <div className="relative">
+          <Link to="/" className="inline-flex items-center gap-2.5 no-underline">
+            <img src="/logo-192.png" alt="AfriTech Bridge" className="h-10 w-10 rounded-[10px] bg-white object-contain p-1" />
+            <span className="flex flex-col leading-none">
+              <span className="font-['Inter_Tight',Inter,sans-serif] text-[17px] font-semibold tracking-[-0.03em] text-white">
+                AfriTech <span className="text-[#3ECFB2]">Bridge</span>
+              </span>
+              <span className="mt-1 text-[10px] font-medium uppercase tracking-[0.16em] text-white/55">Opportunities</span>
+            </span>
+          </Link>
         </div>
 
-          {/* ─── Form card ─── */}
-          <div className="rounded-2xl p-8 relative overflow-hidden" style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)' }}>
-            <div className="absolute top-0 left-0 right-0 h-[3px]" style={{ background: 'linear-gradient(90deg, #111111 0%, #2CB5C2 50%, #F26522 100%)' }} />
+        <div className="relative max-w-md">
+          <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#3ECFB2]">
+            Career workspace
+          </p>
+          <h1 className="font-['Inter_Tight',Inter,sans-serif] text-[44px] font-medium leading-[1.03] tracking-[-0.035em] text-white xl:text-[52px]">
+            Your next move, grounded in evidence.
+          </h1>
+          <p className="mt-5 text-[15px] leading-relaxed text-white/65">
+            Discover opportunities that fit your real profile, understand every match, and prepare documents you can stand behind.
+          </p>
+          <ul className="mt-8 space-y-3 text-[14px] text-white/80">
+            {[
+              'Explainable 0–100 relevance, eligibility kept separate',
+              'An agent that cites your records, never invents them',
+              'CVs and cover letters built only from your facts',
+            ].map((item) => (
+              <li key={item} className="flex items-start gap-2.5">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#3ECFB2]" />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="relative flex items-center gap-2 text-[12px] text-white/45">
+          <ShieldCheck className="h-4 w-4" />
+          <span>Session protected · Your data stays yours</span>
+        </div>
+      </aside>
+
+      {/* Form */}
+      <main className="flex min-h-screen items-center justify-center px-5 py-10 sm:px-8">
+        <div className="w-full max-w-[420px]">
+          <div className="mb-7 flex items-center gap-2.5 lg:hidden">
+            <img src="/logo-192.png" alt="AfriTech Bridge" className="h-10 w-10 rounded-[10px] object-contain" />
+            <span className="flex flex-col leading-none">
+              <span className="font-['Inter_Tight',Inter,sans-serif] text-[17px] font-semibold tracking-[-0.03em] text-[#101319]">
+                AfriTech <span className="text-[#1F9C86]">Bridge</span>
+              </span>
+              <span className="mt-1 text-[10px] font-medium uppercase tracking-[0.16em] text-[#5D6370]">Opportunities</span>
+            </span>
+          </div>
+
+          <div className="atlas-panel atlas-panel-pad">
+            <h1 className="font-['Inter_Tight',Inter,sans-serif] text-[30px] font-medium leading-tight tracking-[-0.03em] text-[#101319]">
+              Welcome back
+            </h1>
+            <p className="mt-2 text-[14px] text-[#5D6370]">Sign in to continue your career workspace.</p>
+
             {redirectMessage && (
-              <div
-                className="mb-5 p-4 rounded-xl text-sm font-medium"
-                style={{ background: 'rgba(44,181,194,0.12)', borderLeft: '4px solid #2CB5C2', color: 'white' }}
-              >
+              <div className="mt-5 rounded-[10px] bg-[#E7F6F2] px-3.5 py-2.5 text-[13px] font-medium text-[#146B5C]">
                 {redirectMessage}
               </div>
             )}
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+
+            <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-5">
               {error && (
-                <Alert variant="destructive" className="rounded-xl">
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
+                <div role="alert" className="rounded-[10px] bg-[#FDECEA] px-3.5 py-2.5 text-[13px] font-medium text-[#B42318]">
+                  {error}
+                </div>
               )}
 
-              {/* Email */}
-              <div className="space-y-2">
-                <Label htmlFor="email" className="text-sm font-semibold text-white">
-                  Email address
-                </Label>
+              <div>
+                <label htmlFor="email" className="atlas-label">Email address</label>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                    <Mail className="h-4 w-4 text-gray-400" />
-                  </div>
-                  <Input
+                  <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9AA1AC]" />
+                  <input
                     id="email"
                     type="email"
                     autoComplete="email"
                     placeholder="your@email.com"
                     {...register('email')}
-                    className={`h-11 rounded-xl pl-10 transition-all bg-[#162236] border-white/10 text-white placeholder:text-gray-500 focus-visible:ring-1 focus-visible:ring-[#2CB5C2] focus-visible:border-[#2CB5C2] ${errors.email ? 'border-red-500' : ''}`}
+                    aria-invalid={errors.email ? 'true' : 'false'}
+                    className={`atlas-input h-11 !pl-10 ${errors.email ? '!border-[#B42318]' : ''}`}
                   />
                 </div>
-                {errors.email && <p className="text-sm text-red-500">{errors.email.message}</p>}
+                {errors.email && <p className="atlas-error">{errors.email.message}</p>}
               </div>
 
-              {/* Password */}
-              <div className="space-y-2">
-                <Label htmlFor="password" className="text-sm font-semibold text-white">
-                  Password
-                </Label>
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label htmlFor="password" className="atlas-label !mb-0">Password</label>
+                  <Link to="/forgot-password" className="text-[12px] font-medium text-[#1F9C86] no-underline hover:underline">
+                    Forgot password?
+                  </Link>
+                </div>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                    <Lock className="h-4 w-4 text-gray-400" />
-                  </div>
-                  <Input
+                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9AA1AC]" />
+                  <input
                     id="password"
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
                     placeholder="Enter your password"
                     {...register('password')}
-                    className={`h-11 rounded-xl pl-10 pr-10 transition-all bg-[#162236] border-white/10 text-white placeholder:text-gray-500 focus-visible:ring-1 focus-visible:ring-[#2CB5C2] focus-visible:border-[#2CB5C2] ${errors.password ? 'border-red-500' : ''}`}
+                    aria-invalid={errors.password ? 'true' : 'false'}
+                    className={`atlas-input h-11 !pl-10 !pr-10 ${errors.password ? '!border-[#B42318]' : ''}`}
                   />
                   <button
                     type="button"
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center"
+                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-[#5D6370]"
                     onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4 text-gray-400" />
-                    ) : (
-                      <Eye className="h-4 w-4 text-gray-400" />
-                    )}
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
-                {errors.password && <p className="text-sm text-red-500">{errors.password.message}</p>}
+                {errors.password && <p className="atlas-error">{errors.password.message}</p>}
               </div>
 
-              {/* Forgot password */}
-              <div className="flex items-center justify-end">
-                <Link
-                  to="/forgot-password"
-                  className="text-sm font-medium transition-colors hover:opacity-80"
-                  style={{ color: '#2CB5C2' }}
-                >
-                  Forgot password?
-                </Link>
-              </div>
-
-              {/* Sign-in CTA — orange, echoes logo arrow */}
-              <Button
-                type="submit"
-                className="w-full h-12 rounded-xl text-white font-bold text-base border-0 transition-all duration-200 hover:opacity-90 hover:shadow-lg hover:shadow-orange-200 active:scale-[0.98]"
-                style={{ background: 'linear-gradient(135deg, #F26522 0%, #F5823E 100%)' }}
-                disabled={isLoading}
-              >
+              <button type="submit" className="atlas-btn atlas-btn-primary atlas-btn-block atlas-btn-lg" disabled={isLoading}>
                 {isLoading ? (
                   <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Signing in...
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                    Signing in…
                   </>
                 ) : (
-                  <span className="flex items-center justify-center gap-2">
-                    Sign In <ArrowRight className="h-4 w-4" />
-                  </span>
+                  <>
+                    Sign in <ArrowRight className="h-4 w-4" />
+                  </>
                 )}
-              </Button>
-              {/* Trust indicators */}
-              <div className="flex items-center justify-center gap-4 pt-1">
-                <div className="flex items-center gap-1.5 text-xs text-gray-400">
-                  <ShieldCheck className="h-3.5 w-3.5" style={{ color: '#2CB5C2' }} />
-                  SSL Secured
-                </div>
-                <div className="w-px h-3 bg-white/20" />
-                <div className="flex items-center gap-1.5 text-xs text-gray-400">
-                  <Lock className="h-3.5 w-3.5" style={{ color: '#2CB5C2' }} />
-                  Privacy First
-                </div>
-                <div className="w-px h-3 bg-white/20" />
-                <div className="flex items-center gap-1.5 text-xs text-gray-400">
-                  <ShieldCheck className="h-3.5 w-3.5" style={{ color: '#2CB5C2' }} />
-                  Free to Join
-                </div>
+              </button>
+
+              <div className="flex items-center justify-center gap-3 pt-1 text-[11.5px] text-[#5D6370]">
+                <span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-3.5 w-3.5 text-[#1F9C86]" /> SSL secured</span>
+                <span className="h-3 w-px bg-[#101319]/12" />
+                <span className="inline-flex items-center gap-1.5"><Lock className="h-3.5 w-3.5 text-[#1F9C86]" /> Privacy first</span>
               </div>
             </form>
 
-            {/* Register link */}
-            <div className="mt-6">
-              <div className="relative">
-                <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-white/10" />
-                </div>
-                <div className="relative flex justify-center text-sm">
-                  <span className="px-4 bg-[#0D1B2E] text-gray-400">New to AfriTech?</span>
-                </div>
-              </div>
+            <div className="mt-6 border-t border-[#101319]/8 pt-5 text-center text-[13px] text-[#5D6370]">
+              New to AfriTech?{' '}
+              <Link
+                to="/register"
+                state={(() => {
+                  const fromState = location.state?.from;
+                  const returnTo = extractReturnUrl(location);
+                  const payload = {};
 
-              <div className="mt-5 text-center">
-                <Link
-                  to="/register"
-                  state={(() => {
-                    const fromState = location.state?.from;
-                    const returnTo = extractReturnUrl(location);
-                    const payload = {};
+                  const formattedFrom = typeof fromState === 'string'
+                    ? { pathname: fromState }
+                    : fromState;
 
-                    const formattedFrom = typeof fromState === 'string'
-                      ? { pathname: fromState }
-                      : fromState;
+                  if (formattedFrom) {
+                    payload.from = formattedFrom;
+                  }
 
-                    if (formattedFrom) {
-                      payload.from = formattedFrom;
-                    }
+                  if (returnTo) {
+                    payload.returnTo = returnTo;
+                  }
 
-                    if (returnTo) {
-                      payload.returnTo = returnTo;
-                    }
-
-                    return Object.keys(payload).length ? payload : undefined;
-                  })()}
-                  className="inline-flex items-center justify-center gap-2 w-full font-semibold text-sm transition-all duration-200 px-6 py-2.5 rounded-xl hover:shadow-md hover:bg-white hover:text-[#0D1B2E] group"
-                  style={{ color: 'white', border: '2px solid rgba(255,255,255,0.3)' }}
-                >
-                  Create your account
-                  <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
-                </Link>
-              </div>
+                  return Object.keys(payload).length ? payload : undefined;
+                })()}
+                className="font-semibold text-[#101319] no-underline hover:underline"
+              >
+                Create your account
+              </Link>
             </div>
           </div>
-      </div>
+
+          <p className="mt-6 text-center text-[12px] text-[#5D6370]">
+            By continuing you agree to our{' '}
+            <Link to="/terms" className="underline underline-offset-2">Terms</Link> and{' '}
+            <Link to="/privacy" className="underline underline-offset-2">Privacy Policy</Link>.
+          </p>
+        </div>
+      </main>
     </div>
   );
 };

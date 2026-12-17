@@ -42,10 +42,29 @@ def _cv_rate_limit_key():
     return get_remote_address()
 
 
+def _rate_limit_storage_uri():
+    """Pick rate-limiter storage: Redis when reachable, in-memory fallback otherwise.
+
+    Prevents a hard 500 on every rate-limited request when Redis is not running
+    (common in local development), while still using Redis in production.
+    """
+    uri = os.environ.get('REDIS_URL', 'memory://')
+    if uri and uri != 'memory://':
+        try:
+            import redis as _redis_lib
+            client = _redis_lib.from_url(uri, socket_connect_timeout=1, socket_timeout=1)
+            client.ping()
+            return uri
+        except Exception:
+            print('[Rate Limiter] Redis unreachable, falling back to in-memory storage')
+            return 'memory://'
+    return uri
+
+
 limiter = Limiter(
     key_func=_cv_rate_limit_key,
     default_limits=[],
-    storage_uri=os.environ.get('REDIS_URL', 'memory://'),
+    storage_uri=_rate_limit_storage_uri(),
 )
 
 
@@ -1062,7 +1081,7 @@ Return a JSON object with these fields (use empty string "" if not found, use []
 Return ONLY the JSON object, no explanation."""
 
         # Use the CV service API client (same rate-limit-aware client)
-        response_text = cv_service.api_client.make_request_with_retry(prompt)
+        response_text = cv_service.api_client.make_request_with_retry(prompt, max_tokens=8192)
 
         # Parse JSON from response
         import re as re_module

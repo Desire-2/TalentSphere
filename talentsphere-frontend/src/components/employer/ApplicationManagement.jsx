@@ -43,7 +43,6 @@ const ApplicationManagement = () => {
     // Data
     applications,
     jobs,
-    selectedApplications,
     
     // States
     loading,
@@ -556,30 +555,59 @@ const ApplicationManagement = () => {
         </div>
       )}
 
-      {/* TODO: Add Interview Scheduling Modal */}
-      {/* This would be implemented as a separate component */}
       {showScheduleModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white p-6 rounded-lg shadow-lg max-w-md w-full">
-            <h3 className="text-lg font-semibold mb-4">Schedule Interview</h3>
-            <p className="text-gray-600 mb-4">
-              Interview scheduling feature would be implemented here
-            </p>
-            <div className="flex gap-2">
-              <Button onClick={() => setShowScheduleModal(false)} variant="outline">
-                Cancel
-              </Button>
-              <Button onClick={() => {
-                // Mock schedule interview
-                handleScheduleInterviewSubmit({
-                  interview_datetime: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-                  interview_type: 'video',
-                  interview_notes: 'Initial screening interview'
-                });
-              }}>
-                Schedule
-              </Button>
-            </div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+            <h3 className="text-lg font-semibold text-gray-900">Schedule interview</h3>
+            <p className="mt-1 text-sm text-gray-500">Send an interview schedule for the selected application.</p>
+            <form
+              className="mt-5 space-y-4"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const form = new FormData(e.currentTarget);
+                const date = form.get('date');
+                const time = form.get('time');
+                try {
+                  await handleScheduleInterviewSubmit({
+                    interview_date: date,
+                    interview_time: time,
+                    interview_datetime: date && time ? `${date}T${time}` : null,
+                    interview_type: form.get('type') || 'Video call',
+                    meeting_link: form.get('meeting_link') || '',
+                    location: form.get('location') || '',
+                    notes: form.get('notes') || ''
+                  });
+                } catch {
+                  // error shown by hook
+                }
+              }}
+            >
+              <div className="grid grid-cols-2 gap-3">
+                <label className="text-sm text-gray-700">Date
+                  <input name="date" type="date" required className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+                </label>
+                <label className="text-sm text-gray-700">Time
+                  <input name="time" type="time" required className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+                </label>
+              </div>
+              <label className="block text-sm text-gray-700">Interview type
+                <select name="type" className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm">
+                  <option>Video call</option>
+                  <option>Phone call</option>
+                  <option>In person</option>
+                </select>
+              </label>
+              <label className="block text-sm text-gray-700">Meeting link (optional)
+                <input name="meeting_link" type="url" placeholder="https://..." className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+              </label>
+              <label className="block text-sm text-gray-700">Location / notes (optional)
+                <textarea name="notes" rows={3} className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" placeholder="Any instructions for the candidate" />
+              </label>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" onClick={() => setShowScheduleModal(false)} variant="outline">Cancel</Button>
+                <Button type="submit">Schedule interview</Button>
+              </div>
+            </form>
           </div>
         </div>
       )}

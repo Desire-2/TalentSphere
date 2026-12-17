@@ -12,6 +12,7 @@ from src.routes.auth import token_required, role_required
 from src.utils.cache import cached, get_cached_featured_jobs, get_cached_job_categories, invalidate_job_caches
 from src.utils.db_utils import db_transaction, safe_db_operation
 from src.services.job_notification_service import job_notification_service
+from src.services.opportunity_service import record_audit
 
 job_bp = Blueprint('job', __name__)
 
@@ -132,6 +133,141 @@ def get_job_categories():
         
     except Exception as e:
         return jsonify({'error': 'Failed to get categories', 'details': str(e)}), 500
+
+
+# ---------------------------------------------------------------------------
+# Admin category management
+#
+# The opportunity *type* taxonomy (full_time_job, hackathon, tender …) is
+# code-managed on purpose so validation, AI prompts and discovery can never
+# drift apart. Job/scholarship categories are admin-managed content, so they
+# get real CRUD here — with an audit entry and a cache invalidation on every
+# write.
+# ---------------------------------------------------------------------------
+
+def _category_slug(value):
+    slug = re.sub(r'[^a-z0-9]+', '-', (value or '').lower()).strip('-')
+    return slug[:100] or 'category'
+
+
+def _category_error(message, field='name'):
+    return jsonify({'success': False, 'message': message, 'errors': {field: message}}), 422
+
+
+def _category_payload(data):
+    name = (data.get('name') or '').strip()
+    if not name:
+        return None, _category_error('Category name is required.')
+    slug = _category_slug(data.get('slug') or name)
+    parent_id = data.get('parent_id') or None
+    if parent_id and not db.session.get(JobCategory, parent_id):
+        return None, _category_error('Parent category not found.', 'parent_id')
+    try:
+        display_order = int(data.get('display_order') or 0)
+    except (TypeError, ValueError):
+        return None, _category_error('Display order must be a number.', 'display_order')
+    colour = (data.get('color') or '').strip() or None
+    if colour and not re.match(r'^#[0-9a-fA-F]{6}$', colour):
+        return None, _category_error('Colour must be a hex code like #0B1C3A.', 'color')
+    return {
+        'name': name,
+        'slug': slug,
+        'description': (data.get('description') or '').strip() or None,
+        'icon': (data.get('icon') or '').strip() or None,
+        'color': colour,
+        'is_active': bool(data.get('is_active', True)),
+        'display_order': display_order,
+        'parent_id': parent_id,
+    }, None
+
+
+@job_bp.route('/job-categories', methods=['POST'])
+@token_required
+@role_required('admin')
+def create_job_category(current_user):
+    data = request.get_json(silent=True) or {}
+    values, error = _category_payload(data)
+    if error:
+        return error
+    if JobCategory.query.filter(
+        or_(JobCategory.name == values['name'], JobCategory.slug == values['slug'])
+    ).first():
+        return _category_error('A category with that name already exists.')
+    category = JobCategory(**values)
+    db.session.add(category)
+    db.session.commit()
+    invalidate_job_caches()
+    record_audit(current_user.id, 'admin.category_create', 'job_category', category.id, {
+        'name': category.name, 'slug': category.slug,
+    })
+    return jsonify({'success': True, 'category': category.to_dict()}), 201
+
+
+@job_bp.route('/job-categories/<int:category_id>', methods=['PUT'])
+@token_required
+@role_required('admin')
+def update_job_category(current_user, category_id):
+    category = db.session.get(JobCategory, category_id)
+    if not category:
+        return jsonify({'success': False, 'message': 'Category not found.'}), 404
+    data = request.get_json(silent=True) or {}
+    values, error = _category_payload({**category.to_dict(), **data})
+    if error:
+        return error
+    if values['slug'] != category.slug or values['name'] != category.name:
+        clash = JobCategory.query.filter(
+            or_(JobCategory.name == values['name'], JobCategory.slug == values['slug']),
+            JobCategory.id != category.id,
+        ).first()
+        if clash:
+            return _category_error('A category with that name already exists.')
+    for key, value in values.items():
+        setattr(category, key, value)
+    db.session.commit()
+    invalidate_job_caches()
+    record_audit(current_user.id, 'admin.category_update', 'job_category', category.id, {
+        'name': category.name, 'is_active': category.is_active,
+    })
+    return jsonify({'success': True, 'category': category.to_dict()})
+
+
+@job_bp.route('/job-categories/<int:category_id>', methods=['DELETE'])
+@token_required
+@role_required('admin')
+def delete_job_category(current_user, category_id):
+    category = db.session.get(JobCategory, category_id)
+    if not category:
+        return jsonify({'success': False, 'message': 'Category not found.'}), 404
+    from src.models.job_template import JobTemplate
+
+    used_jobs = Job.query.filter_by(category_id=category.id).count()
+    used_templates = JobTemplate.query.filter_by(category_id=category.id).count()
+    if used_jobs or used_templates:
+        # Never orphan existing records: hide the category instead.
+        category.is_active = False
+        db.session.commit()
+        invalidate_job_caches()
+        record_audit(current_user.id, 'admin.category_delete', 'job_category', category.id, {
+            'name': category.name, 'deactivated': True,
+            'used_by': used_jobs + used_templates,
+        })
+        return jsonify({
+            'success': True,
+            'deactivated': True,
+            'category': category.to_dict(),
+            'message': (
+                f'“{category.name}” is still used by {used_jobs + used_templates} record(s), '
+                'so it was hidden instead of deleted.'
+            ),
+        })
+    name = category.name
+    db.session.delete(category)
+    db.session.commit()
+    invalidate_job_caches()
+    record_audit(current_user.id, 'admin.category_delete', 'job_category', category_id, {
+        'name': name, 'deleted': True,
+    })
+    return jsonify({'success': True, 'deleted': True})
 
 @job_bp.route('/jobs', methods=['GET'])
 def get_jobs():

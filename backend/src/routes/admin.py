@@ -9,10 +9,12 @@ from src.models.company import Company
 from src.models.job import Job, JobCategory
 from src.models.application import Application
 #from src.models.featured_ad import FeaturedAd, Payment
-from src.models.notification import Review
+from src.models.notification import Notification, Review
+from src.models.opportunity_platform import OpportunityReport
 from src.routes.auth import token_required, role_required
 from src.services.job_scheduler import job_scheduler
 from src.services.job_notification_service import job_notification_service
+from src.services.opportunity_service import record_audit
 
 admin_bp = Blueprint('admin', __name__)
 
@@ -1909,5 +1911,74 @@ def extend_job_expiry(current_user, job_id):
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': 'Failed to extend job expiry', 'details': str(e)}), 500
+
+
+@admin_bp.route('/admin/reports', methods=['GET'])
+@token_required
+@role_required('admin')
+def list_reports(current_user):
+    """List opportunity reports for moderation (DB-backed)."""
+    try:
+        status = request.args.get('status', 'open')
+        page = max(int(request.args.get('page', 1)), 1)
+        per_page = min(max(int(request.args.get('per_page', 20)), 1), 100)
+        query = OpportunityReport.query
+        if status and status != 'all':
+            query = query.filter(OpportunityReport.status == status)
+        pagination = query.order_by(OpportunityReport.created_at.desc()).paginate(
+            page=page, per_page=per_page, error_out=False
+        )
+        items = []
+        for report in pagination.items:
+            reporter = db.session.get(User, report.reporter_id)
+            items.append({
+                **report.to_dict(),
+                'reporter_email': reporter.email if reporter else None,
+            })
+        return jsonify({
+            'reports': items,
+            'total': pagination.total,
+            'pages': pagination.pages,
+            'current_page': page,
+        }), 200
+    except Exception as e:
+        return jsonify({'error': 'Failed to load reports', 'details': str(e)}), 500
+
+
+@admin_bp.route('/admin/reports/<int:report_id>', methods=['PATCH', 'PUT'])
+@token_required
+@role_required('admin')
+def update_report(current_user, report_id):
+    """Mark a report reviewed or dismissed."""
+    try:
+        report = db.session.get(OpportunityReport, report_id)
+        if not report:
+            return jsonify({'error': 'Report not found'}), 404
+        body = request.get_json(silent=True) or {}
+        next_status = body.get('status')
+        if next_status not in ('open', 'reviewed', 'dismissed'):
+            return jsonify({'error': 'Invalid status.'}), 400
+        report.status = next_status
+        report.reviewed_by = current_user.id if next_status != 'open' else None
+        report.reviewed_at = datetime.utcnow() if next_status != 'open' else None
+        db.session.commit()
+        if next_status == 'dismissed' and report.reporter_id:
+            db.session.add(Notification(
+                user_id=report.reporter_id,
+                title='Your report was reviewed',
+                message='An admin reviewed the opportunity report you submitted.',
+                notification_type='system',
+                priority='low',
+                action_url='/career/notifications',
+                action_text='View notifications',
+                data=str({'report_id': report.id}),
+            ))
+            db.session.commit()
+        record_audit(current_user.id, 'admin.report_updated', 'opportunity_report', report.id,
+                     {'status': next_status})
+        return jsonify({'message': 'Report updated', 'report': report.to_dict()}), 200
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': 'Failed to update report', 'details': str(e)}), 500
 
 

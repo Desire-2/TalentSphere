@@ -1493,7 +1493,7 @@ const PostJobPage = () => {
         toast.error('Authentication required. Please log in to post a job.');
         navigate('/login', { 
           state: { 
-            from: '/post-job',
+            from: '/employer/jobs/post',
             message: 'Please log in to access job posting'
           }
         });
@@ -1545,7 +1545,7 @@ const PostJobPage = () => {
         toast.error('Session expired. Please log in again.');
         navigate('/login', { 
           state: { 
-            from: '/post-job',
+            from: '/employer/jobs/post',
             message: 'Your session has expired'
           }
         });
@@ -2163,7 +2163,7 @@ const PostJobPage = () => {
             navigate(redirectPath, {
               state: {
                 errorMessage,
-                from: '/post-job',
+                from: '/employer/jobs/post',
                 formData: values
               }
             });

@@ -5,7 +5,22 @@ Handles all external API communications with intelligent retry logic
 import os
 import time
 import re
-from typing import Optional
+from typing import Any, Optional
+
+
+def _message_text(message: dict) -> str:
+    """Read text from an OpenRouter message (string or multimodal parts)."""
+    content = (message or {}).get('content')
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        return ''.join(
+            str(part.get('text', ''))
+            for part in content
+            if isinstance(part, dict) and part.get('type') in (None, 'text')
+        ).strip()
+    return ''
+
 
 class CVAPIClient:
     """Manages API requests to Gemini and OpenRouter with automatic fallback"""
@@ -82,13 +97,19 @@ class CVAPIClient:
         
         return None
     
-    def call_openrouter(self, prompt: str, temperature: float = 0.7, max_tokens: int = 2048) -> str:
-        """Call OpenRouter API"""
+    def call_openrouter(self, prompt: str, temperature: float = 0.7, max_tokens: int = 2048,
+                        json_mode: bool = False) -> str:
+        """Call OpenRouter API.
+
+        ``json_mode`` requests a JSON object response where the model supports
+        it. Some free models reject that field, so the call is retried without
+        it rather than failing the whole extraction.
+        """
         if not self._openrouter_api_key:
             raise ValueError("OPENROUTER_API_KEY not found. Add it to .env to use fallback.")
-        
+
         import requests
-        
+
         url = "https://openrouter.ai/api/v1/chat/completions"
         headers = {
             "Authorization": f"Bearer {self._openrouter_api_key}",
@@ -96,36 +117,70 @@ class CVAPIClient:
             "X-Title": self._site_name,
             "Content-Type": "application/json"
         }
-        
+
         payload = {
             "model": "openrouter/free",
             "messages": [{"role": "user", "content": prompt}],
             "temperature": temperature,
             "max_tokens": max_tokens
         }
-        
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
+
         response = requests.post(url, headers=headers, json=payload, timeout=60)
+        if response.status_code == 400 and json_mode:
+            payload.pop("response_format", None)
+            response = requests.post(url, headers=headers, json=payload, timeout=60)
         response.raise_for_status()
         result = response.json()
-        
-        if 'choices' in result and len(result['choices']) > 0:
-            self._current_provider = 'openrouter'
-            return result['choices'][0]['message']['content']
-        else:
-            raise Exception("OpenRouter returned empty response")
+
+        choices = result.get('choices') or []
+        if not choices:
+            raise ValueError("OpenRouter returned no choices.")
+        choice = choices[0]
+        message = choice.get('message') or {}
+
+        if message.get('refusal'):
+            raise ValueError(f"AI provider refused the request: {message['refusal']}")
+
+        text = _message_text(message)
+        finish_reason = choice.get('finish_reason')
+        if not text:
+            # Reasoning-only responses sometimes put the answer in `reasoning`.
+            text = _message_text({'content': message.get('reasoning')})
+        if not text:
+            raise ValueError(f"AI provider returned no text (finish_reason={finish_reason}).")
+
+        self._current_provider = 'openrouter'
+        return text
     
-    def call_gemini(self, prompt: str, temperature: float = 0.7, max_tokens: int = 2048) -> str:
+    def call_gemini(self, prompt: str, temperature: float = 0.7, max_tokens: int = 2048,
+                    json_mode: bool = False) -> str:
         """Direct call to Gemini API"""
         client = self._get_gemini_client()
-        
-        response = client.models.generate_content(
-            model="gemini-flash-latest",
-            contents=prompt,
-            config={
-                'temperature': temperature,
-                'max_output_tokens': max_tokens,
-            }
-        )
+
+        config = {
+            'temperature': temperature,
+            'max_output_tokens': max_tokens,
+        }
+        if json_mode:
+            config['response_mime_type'] = 'application/json'
+        try:
+            response = client.models.generate_content(
+                model="gemini-flash-latest",
+                contents=prompt,
+                config=config,
+            )
+        except Exception as exc:
+            # Not every Gemini model accepts the JSON MIME setting.
+            if not json_mode:
+                raise
+            config.pop('response_mime_type', None)
+            response = client.models.generate_content(
+                model="gemini-flash-latest",
+                contents=prompt,
+                config=config,
+            )
         
         # Check for blocked content
         if hasattr(response, 'prompt_feedback'):
@@ -142,25 +197,37 @@ class CVAPIClient:
         if hasattr(response, 'candidates') and response.candidates:
             candidate = response.candidates[0]
             if hasattr(candidate, 'content') and hasattr(candidate.content, 'parts'):
-                text = ''.join(part.text for part in candidate.content.parts if hasattr(part, 'text'))
+                # Thinking parts are reasoning, not the requested answer.
+                text = ''.join(
+                    part.text for part in candidate.content.parts
+                    if hasattr(part, 'text') and not getattr(part, 'thought', False)
+                )
                 if text:
                     self._current_provider = 'gemini'
                     return text
         
         raise Exception("Gemini API returned empty response")
     
-    def make_request_with_retry(self, prompt: str, max_retries: int = 3) -> str:
+    def make_request_with_retry(self, prompt: str, max_retries: int = 3,
+                                temperature: float = 0.7, max_tokens: int = 2048,
+                                json_mode: bool = False) -> str:
         """
-        Make API request with intelligent retry logic and automatic fallback
+        Make API request with intelligent retry logic and automatic fallback.
+
+        Callers that need structured output can raise ``max_tokens`` (reasoning
+        models can spend most of the budget before emitting JSON), lower the
+        temperature and request JSON mode. Existing callers keep the defaults.
         """
-        
+
         self._request_count += 1
-        
+
         # If OpenRouter quota exhausted, try Gemini directly
         if self._openrouter_quota_exhausted and self._api_key:
             print(f"[CV API] 🔄 Using Gemini (OpenRouter quota exhausted)")
             try:
-                response = self.call_gemini(prompt, temperature=0.7, max_tokens=2048)
+                response = self.call_gemini(
+                    prompt, temperature=temperature, max_tokens=max_tokens, json_mode=json_mode,
+                )
                 print(f"[CV API] ✅ Gemini successful (Request #{self._request_count})")
                 return response
             except Exception as e:
@@ -172,7 +239,9 @@ class CVAPIClient:
             for attempt in range(max_retries):
                 try:
                     self._rate_limit_wait()
-                    response = self.call_openrouter(prompt, temperature=0.7, max_tokens=2048)
+                    response = self.call_openrouter(
+                        prompt, temperature=temperature, max_tokens=max_tokens, json_mode=json_mode,
+                    )
                     print(f"[CV API] ✅ OpenRouter successful (Request #{self._request_count}, Attempt {attempt + 1})")
                     return response
                     
@@ -220,7 +289,9 @@ class CVAPIClient:
         for attempt in range(max_retries):
             try:
                 self._rate_limit_wait()
-                response = self.call_gemini(prompt, temperature=0.7, max_tokens=2048)
+                response = self.call_gemini(
+                    prompt, temperature=temperature, max_tokens=max_tokens, json_mode=json_mode,
+                )
                 print(f"[CV API] ✅ Gemini successful (Request #{self._request_count}, Attempt {attempt + 1})")
                 return response
                 

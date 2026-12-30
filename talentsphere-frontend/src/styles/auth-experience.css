@@ -1,0 +1,1019 @@
+/* ===================================================================
+   AfriTech Bridge — Authentication experience design system.
+   Concept: "Technology builds bridges to opportunity."
+   Brand: Navy #0B1C3A (identity), Teal #3ECFB2 (accents/focus),
+          Orange #F07C2E (highlighted actions, AA-safe deep variant),
+          White/stone surfaces for forms.
+   Motion: layered CSS-3D parallax scene, gentle float, entrance rise.
+           All motion is disabled under prefers-reduced-motion.
+   =================================================================== */
+
+.authx {
+  --ax-navy: #0b1c3a;
+  --ax-navy-2: #10254a;
+  --ax-navy-3: #1a3560;
+  --ax-navy-line: rgba(255, 255, 255, 0.10);
+  --ax-teal: #3ecfb2;
+  --ax-teal-ink: #146b5c;
+  --ax-teal-focus: #1f9c86;
+  --ax-teal-soft: #e7f6f2;
+  --ax-orange: #f07c2e;
+  /* Deep, accessible orange for white-text actions (AA on #b4520f). */
+  --ax-orange-action: #b4520f;
+  --ax-orange-action-hover: #9a4409;
+  --ax-orange-soft: #fdf0e4;
+  --ax-paper: #ffffff;
+  --ax-stone: #f6f6f4;
+  --ax-ink: #101319;
+  --ax-body: #3c414c;
+  --ax-muted: #5d6370;
+  --ax-soft: #9aa1ac;
+  --ax-line: rgba(16, 19, 25, 0.10);
+  --ax-line-strong: rgba(16, 19, 25, 0.18);
+  --ax-danger: #b42318;
+  --ax-danger-soft: #fdecea;
+  --ax-success: #146b5c;
+  --ax-success-soft: #e7f6f2;
+  --ax-warn: #8a4a16;
+  --ax-warn-soft: #fdf0e4;
+  --ax-r-card: 20px;
+  --ax-r-field: 12px;
+  --ax-ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--ax-stone);
+  color: var(--ax-ink);
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.authx-display {
+  font-family: 'Inter Tight', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+  color: var(--ax-ink);
+}
+
+/* ------------------------------------------------------------------ */
+/* Shell: split layout. Brand panel (desktop) + form column.          */
+/* ------------------------------------------------------------------ */
+
+.authx-grid {
+  display: grid;
+  min-height: 100vh;
+  min-height: 100dvh;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1024px) {
+  .authx-grid { grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr); }
+  .authx-grid.authx-grid-wide { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); }
+}
+
+.authx-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 20px 44px;
+}
+
+@media (min-width: 640px) {
+  .authx-main { padding: 40px 32px 56px; }
+}
+
+/* Tall forms (registration) start at the top and scroll independently. */
+.authx-main-top {
+  justify-content: flex-start;
+  padding-top: 36px;
+}
+
+.authx-main-scroll {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.authx-brandcol {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .authx-brandcol {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background:
+      radial-gradient(1100px 620px at 18% -10%, rgba(62, 207, 178, 0.10), transparent 60%),
+      radial-gradient(900px 560px at 105% 110%, rgba(240, 124, 46, 0.08), transparent 55%),
+      var(--ax-navy);
+    color: #fff;
+    padding: 44px 52px 40px;
+  }
+
+  /* Fine blueprint grid, characteristic of architectural drawings. */
+  .authx-brandcol::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(85% 70% at 50% 42%, #000 30%, transparent 100%);
+    -webkit-mask-image: radial-gradient(85% 70% at 50% 42%, #000 30%, transparent 100%);
+    pointer-events: none;
+  }
+}
+
+.authx-brandcol > * { position: relative; }
+
+.authx-brand-mid {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 12px 0;
+}
+
+.authx-brand-copy { max-width: 520px; }
+
+.authx-brand-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ax-teal);
+}
+
+.authx-brand-title {
+  margin-top: 18px;
+  font-family: 'Inter Tight', 'Inter', sans-serif;
+  font-weight: 500;
+  font-size: clamp(30px, 3.1vw, 42px);
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+  color: #fff;
+}
+
+.authx-brand-title em {
+  font-style: normal;
+  color: var(--ax-teal);
+}
+
+.authx-brand-sub {
+  margin-top: 14px;
+  max-width: 460px;
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: rgba(255, 255, 255, 0.66);
+}
+
+.authx-brand-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 26px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+/* ------------------------------------------------------------------ */
+/* Brand lockup (logo is the official asset, never redrawn)           */
+/* ------------------------------------------------------------------ */
+
+.authx-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  text-decoration: none;
+}
+
+.authx-lockup img {
+  height: 40px;
+  width: 40px;
+  border-radius: 10px;
+  object-fit: contain;
+  background: #fff;
+  padding: 3px;
+}
+
+.authx-lockup-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1;
+}
+
+.authx-lockup-name {
+  font-family: 'Inter Tight', 'Inter', sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--ax-ink);
+}
+
+.authx-lockup-name span { color: var(--ax-teal-focus); }
+
+.authx-lockup-tag {
+  margin-top: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ax-muted);
+}
+
+.authx-lockup-onnavy .authx-lockup-name { color: #fff; }
+.authx-lockup-onnavy .authx-lockup-name span { color: var(--ax-teal); }
+.authx-lockup-onnavy .authx-lockup-tag { color: rgba(255, 255, 255, 0.55); }
+
+/* Mobile brand header (scene is omitted on small screens for perf). */
+.authx-mobile-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 26px;
+  text-align: center;
+}
+
+.authx-mobile-tag {
+  font-size: 12.5px;
+  color: var(--ax-muted);
+}
+
+@media (min-width: 1024px) {
+  .authx-mobile-head { display: none; }
+}
+
+/* ------------------------------------------------------------------ */
+/* Card                                                                */
+/* ------------------------------------------------------------------ */
+
+.authx-card {
+  width: 100%;
+  max-width: 444px;
+  background: var(--ax-paper);
+  border: 1px solid var(--ax-line);
+  border-radius: var(--ax-r-card);
+  padding: 32px 30px;
+  box-shadow: 0 30px 70px -54px rgba(11, 28, 58, 0.45), 0 6px 18px -12px rgba(11, 28, 58, 0.12);
+  animation: authx-rise 0.55s var(--ax-ease) both;
+}
+
+.authx-card-wide { max-width: 640px; }
+
+@media (max-width: 640px) {
+  .authx-card { padding: 24px 20px; }
+}
+
+@keyframes authx-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.authx-card-title {
+  font-family: 'Inter Tight', 'Inter', sans-serif;
+  font-size: 27px;
+  font-weight: 500;
+  letter-spacing: -0.028em;
+  line-height: 1.12;
+  color: var(--ax-ink);
+}
+
+.authx-card-sub {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--ax-muted);
+}
+
+.authx-footnote {
+  margin-top: 22px;
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ax-muted);
+}
+
+.authx-footnote a {
+  color: var(--ax-body);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.authx-footnote a:hover { color: var(--ax-ink); }
+
+/* ------------------------------------------------------------------ */
+/* Fields                                                              */
+/* ------------------------------------------------------------------ */
+
+.authx-field { margin-bottom: 18px; }
+
+/* Field with an aside link beside the label ("Forgot password?"). The link
+   comes after the control in DOM order for a natural tab sequence. */
+.authx-field-has-aside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+}
+.authx-field-has-aside > .authx-label { grid-column: 1; grid-row: 1; margin-bottom: 0; }
+.authx-field-has-aside > .authx-label-aside {
+  grid-column: 2;
+  grid-row: 1;
+  margin-bottom: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.authx-field-has-aside > :not(.authx-label):not(.authx-label-aside) { grid-column: 1 / -1; }
+.authx-field-has-aside > .authx-control { margin-top: 7px; }
+
+.authx-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ax-ink);
+}
+
+.authx-label-req { color: var(--ax-orange-action); margin-left: 2px; }
+
+.authx-label-opt { font-weight: 400; color: var(--ax-soft); font-size: 12px; }
+
+.authx-control { position: relative; }
+
+.authx-input {
+  width: 100%;
+  height: 46px;
+  background: var(--ax-paper);
+  color: var(--ax-ink);
+  border: 1px solid var(--ax-line-strong);
+  border-radius: var(--ax-r-field);
+  padding: 0 14px;
+  font-size: 14.5px;
+  font-family: inherit;
+  line-height: 1.4;
+  transition: border-color 0.18s var(--ax-ease), box-shadow 0.18s var(--ax-ease);
+}
+
+.authx-input::placeholder { color: var(--ax-soft); }
+
+.authx-input:focus {
+  outline: none;
+  border-color: var(--ax-teal-focus);
+  box-shadow: 0 0 0 3px rgba(62, 207, 178, 0.22);
+}
+
+.authx-input[aria-invalid='true'] { border-color: var(--ax-danger); }
+.authx-input[aria-invalid='true']:focus { box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.14); }
+.authx-input:disabled { background: var(--ax-stone); color: var(--ax-muted); cursor: not-allowed; }
+
+.authx-input-has-icon { padding-left: 42px; }
+.authx-input-suffix { padding-right: 46px; }
+
+.authx-input-leading {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 17px;
+  height: 17px;
+  color: var(--ax-soft);
+  pointer-events: none;
+}
+
+.authx-input-btn {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ax-muted);
+  cursor: pointer;
+}
+.authx-input-btn:hover { color: var(--ax-ink); background: var(--ax-stone); }
+
+.authx-textarea {
+  width: 100%;
+  min-height: 88px;
+  resize: vertical;
+  background: var(--ax-paper);
+  color: var(--ax-ink);
+  border: 1px solid var(--ax-line-strong);
+  border-radius: var(--ax-r-field);
+  padding: 11px 14px;
+  font-size: 14.5px;
+  font-family: inherit;
+  line-height: 1.55;
+  transition: border-color 0.18s var(--ax-ease), box-shadow 0.18s var(--ax-ease);
+}
+.authx-textarea::placeholder { color: var(--ax-soft); }
+.authx-textarea:focus {
+  outline: none;
+  border-color: var(--ax-teal-focus);
+  box-shadow: 0 0 0 3px rgba(62, 207, 178, 0.22);
+}
+
+.authx-help {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ax-muted);
+}
+
+.authx-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ax-danger);
+}
+.authx-error svg { flex-shrink: 0; margin-top: 1px; }
+
+/* Native select styled to match the input system. */
+.authx-select {
+  width: 100%;
+  height: 46px;
+  background: var(--ax-paper);
+  color: var(--ax-ink);
+  border: 1px solid var(--ax-line-strong);
+  border-radius: var(--ax-r-field);
+  padding: 0 38px 0 14px;
+  font-size: 14.5px;
+  font-family: inherit;
+  appearance: none;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235d6370' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  cursor: pointer;
+  transition: border-color 0.18s var(--ax-ease), box-shadow 0.18s var(--ax-ease);
+}
+.authx-select:focus {
+  outline: none;
+  border-color: var(--ax-teal-focus);
+  box-shadow: 0 0 0 3px rgba(62, 207, 178, 0.22);
+}
+
+/* Checkbox */
+.authx-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--ax-body);
+  cursor: pointer;
+}
+
+.authx-check input {
+  appearance: none;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border: 1.5px solid var(--ax-line-strong);
+  border-radius: 5px;
+  background: var(--ax-paper);
+  cursor: pointer;
+  display: inline-grid;
+  place-content: center;
+  transition: background 0.15s var(--ax-ease), border-color 0.15s var(--ax-ease);
+}
+
+.authx-check input::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  transform: scale(0);
+  transition: transform 0.12s var(--ax-ease);
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+  background: #fff;
+}
+
+.authx-check input:checked {
+  background: var(--ax-navy);
+  border-color: var(--ax-navy);
+}
+.authx-check input:checked::before { transform: scale(1); }
+.authx-check input:focus-visible {
+  outline: 2px solid var(--ax-teal-focus);
+  outline-offset: 2px;
+}
+
+.authx-check a {
+  color: var(--ax-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Password strength                                                   */
+/* ------------------------------------------------------------------ */
+
+.authx-strength { margin-top: 10px; }
+
+.authx-strength-bars {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.authx-strength-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(16, 19, 25, 0.10);
+  overflow: hidden;
+}
+.authx-strength-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transform-origin: left;
+  animation: authx-grow 0.3s var(--ax-ease) both;
+}
+
+@keyframes authx-grow {
+  from { transform: scaleX(0.2); }
+  to { transform: scaleX(1); }
+}
+
+.authx-strength-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 7px;
+  font-size: 12px;
+  color: var(--ax-muted);
+}
+
+.authx-strength-label { font-weight: 600; }
+
+.authx-reqs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 14px;
+  margin-top: 9px;
+  padding: 0;
+  list-style: none;
+}
+
+.authx-req {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--ax-muted);
+}
+.authx-req svg { width: 13px; height: 13px; flex-shrink: 0; }
+.authx-req[data-met='true'] { color: var(--ax-teal-ink); }
+
+/* ------------------------------------------------------------------ */
+/* Alerts                                                              */
+/* ------------------------------------------------------------------ */
+
+.authx-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border-radius: var(--ax-r-field);
+  padding: 12px 14px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  margin-bottom: 18px;
+  animation: authx-rise 0.35s var(--ax-ease) both;
+}
+
+.authx-alert svg { flex-shrink: 0; margin-top: 1px; }
+.authx-alert-error { background: var(--ax-danger-soft); color: var(--ax-danger); }
+.authx-alert-success { background: var(--ax-success-soft); color: var(--ax-success); }
+.authx-alert-info { background: var(--ax-teal-soft); color: var(--ax-teal-ink); }
+.authx-alert-warn { background: var(--ax-warn-soft); color: var(--ax-warn); }
+
+/* ------------------------------------------------------------------ */
+/* Buttons                                                             */
+/* ------------------------------------------------------------------ */
+
+.authx-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: 48px;
+  padding: 0 24px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 14.5px;
+  font-weight: 600;
+  font-family: inherit;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.18s var(--ax-ease), color 0.18s var(--ax-ease),
+    border-color 0.18s var(--ax-ease), box-shadow 0.18s var(--ax-ease), transform 0.18s var(--ax-ease);
+}
+
+.authx-btn:active:not(:disabled) { transform: translateY(1px); }
+.authx-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* Primary action — deep orange highlight, AA contrast with white text. */
+.authx-btn-primary {
+  background: var(--ax-orange-action);
+  border-color: var(--ax-orange-action);
+  color: #fff;
+  box-shadow: 0 14px 28px -18px rgba(180, 82, 15, 0.65);
+}
+.authx-btn-primary:hover:not(:disabled) {
+  background: var(--ax-orange-action-hover);
+  border-color: var(--ax-orange-action-hover);
+}
+
+.authx-btn-navy {
+  background: var(--ax-navy);
+  border-color: var(--ax-navy);
+  color: #fff;
+}
+.authx-btn-navy:hover:not(:disabled) { background: var(--ax-navy-2); }
+
+.authx-btn-outline {
+  background: transparent;
+  border-color: var(--ax-line-strong);
+  color: var(--ax-ink);
+}
+.authx-btn-outline:hover:not(:disabled) { background: var(--ax-stone); }
+
+.authx-btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ax-muted);
+  padding: 0 12px;
+}
+.authx-btn-ghost:hover:not(:disabled) { color: var(--ax-ink); background: var(--ax-stone); }
+
+.authx-btn-block { width: 100%; }
+.authx-btn-sm { height: 40px; padding: 0 16px; font-size: 13.5px; }
+
+.authx-spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  animation: authx-spin 0.7s linear infinite;
+}
+.authx-spinner-ink {
+  border-color: rgba(16, 19, 25, 0.2);
+  border-top-color: var(--ax-ink);
+}
+
+@keyframes authx-spin { to { transform: rotate(360deg); } }
+
+.authx-link {
+  color: var(--ax-teal-focus);
+  font-weight: 600;
+  font-size: 12.5px;
+  text-decoration: none;
+}
+.authx-link:hover { text-decoration: underline; }
+
+.authx-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 22px 0;
+  color: var(--ax-soft);
+  font-size: 12px;
+}
+.authx-divider::before,
+.authx-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--ax-line);
+}
+
+/* ------------------------------------------------------------------ */
+/* Role / choice cards (registration)                                  */
+/* ------------------------------------------------------------------ */
+
+.authx-choices {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+@media (min-width: 560px) {
+  .authx-choices { grid-template-columns: 1fr 1fr; }
+}
+
+.authx-choice {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  border: 1px solid var(--ax-line-strong);
+  border-radius: 14px;
+  background: var(--ax-paper);
+  padding: 14px;
+  cursor: pointer;
+  transition: border-color 0.18s var(--ax-ease), background 0.18s var(--ax-ease),
+    box-shadow 0.18s var(--ax-ease);
+}
+.authx-choice:hover { border-color: rgba(16, 19, 25, 0.32); }
+
+.authx-choice input { position: absolute; opacity: 0; pointer-events: none; }
+
+.authx-choice:has(input:checked) {
+  border-color: var(--ax-teal-focus);
+  background: #fbfefd;
+  box-shadow: 0 0 0 3px rgba(62, 207, 178, 0.16);
+}
+
+.authx-choice:has(input:focus-visible) {
+  outline: 2px solid var(--ax-teal-focus);
+  outline-offset: 2px;
+}
+
+.authx-choice-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: var(--ax-teal-soft);
+  color: var(--ax-teal-ink);
+}
+.authx-choice-icon-orange { background: var(--ax-orange-soft); color: #b3541a; }
+
+.authx-choice-title { font-size: 14px; font-weight: 600; color: var(--ax-ink); }
+.authx-choice-desc { margin-top: 3px; font-size: 12px; line-height: 1.55; color: var(--ax-muted); }
+
+.authx-choice-tick {
+  margin-left: auto;
+  color: var(--ax-teal-focus);
+  opacity: 0;
+  transition: opacity 0.15s var(--ax-ease);
+}
+.authx-choice:has(input:checked) .authx-choice-tick { opacity: 1; }
+
+/* ------------------------------------------------------------------ */
+/* Stepper (registration)                                              */
+/* ------------------------------------------------------------------ */
+
+.authx-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 22px 0 24px;
+}
+
+.authx-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--ax-line);
+  border-radius: 999px;
+  background: var(--ax-stone);
+  padding: 6px 13px 6px 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ax-muted);
+  cursor: default;
+}
+
+.authx-step-btn { cursor: pointer; }
+.authx-step-btn:hover { border-color: var(--ax-line-strong); }
+
+.authx-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(16, 19, 25, 0.07);
+  font-size: 11.5px;
+  color: var(--ax-body);
+}
+
+.authx-step[data-state='current'] {
+  background: var(--ax-navy);
+  border-color: var(--ax-navy);
+  color: #fff;
+}
+.authx-step[data-state='current'] .authx-step-num { background: rgba(255, 255, 255, 0.18); color: #fff; }
+
+.authx-step[data-state='done'] {
+  background: var(--ax-teal-soft);
+  border-color: transparent;
+  color: var(--ax-teal-ink);
+}
+.authx-step[data-state='done'] .authx-step-num { background: rgba(20, 107, 92, 0.14); color: var(--ax-teal-ink); }
+
+.authx-step-line { flex: 1; height: 1px; background: var(--ax-line); min-width: 12px; }
+
+/* ------------------------------------------------------------------ */
+/* Section header inside forms                                         */
+/* ------------------------------------------------------------------ */
+
+.authx-section {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--ax-line);
+}
+
+.authx-section-title { font-size: 14px; font-weight: 600; color: var(--ax-ink); }
+.authx-section-note { font-size: 12px; color: var(--ax-muted); text-align: right; }
+
+.authx-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0 14px;
+}
+@media (min-width: 560px) {
+  .authx-grid-2 { grid-template-columns: 1fr 1fr; }
+}
+
+/* ------------------------------------------------------------------ */
+/* The Bridge scene — layered CSS-3D composition                       */
+/* ------------------------------------------------------------------ */
+
+.authx-scene {
+  position: relative;
+  width: 100%;
+  max-width: 620px;
+  aspect-ratio: 3 / 2;
+  perspective: 1400px;
+  perspective-origin: 50% 38%;
+  animation: authx-scene-enter 1.1s var(--ax-ease) both;
+}
+
+@keyframes authx-scene-enter {
+  from { opacity: 0; transform: translateY(22px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.authx-scene-sway {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  animation: authx-sway 18s ease-in-out infinite;
+}
+
+@keyframes authx-sway {
+  0%, 100% { transform: translateY(0) rotateZ(0deg); }
+  50% { transform: translateY(-9px) rotateZ(0.35deg); }
+}
+
+.authx-scene-3d {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--ax-rx, 11deg)) rotateY(var(--ax-ry, -13deg));
+  transition: transform 0.5s var(--ax-ease);
+}
+
+.authx-layer {
+  position: absolute;
+  inset: 0;
+  transform: translateZ(var(--z, 0px));
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.authx-layer svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+/* Slow light travelling along the deck: opportunity in motion. */
+.authx-flow {
+  stroke-dasharray: 10 14;
+  animation: authx-flow 3.2s linear infinite;
+}
+.authx-flow-slow { animation-duration: 4.6s; animation-direction: reverse; }
+
+@keyframes authx-flow {
+  to { stroke-dashoffset: -48; }
+}
+
+/* Floating interface fragments — people, documents, opportunities. */
+.authx-frag {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(16, 37, 74, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  padding: 9px 12px;
+  box-shadow: 0 18px 40px -22px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+}
+
+.authx-frag-ic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: rgba(62, 207, 178, 0.16);
+  color: var(--ax-teal);
+}
+.authx-frag-ic svg { width: 14px; height: 14px; }
+
+.authx-frag-title { font-size: 11.5px; font-weight: 600; color: #fff; letter-spacing: 0.01em; }
+.authx-frag-sub { font-size: 10px; color: rgba(255, 255, 255, 0.55); margin-top: 1px; }
+
+.authx-frag-bar {
+  margin-top: 5px;
+  width: 92px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+.authx-frag-bar > span {
+  display: block;
+  height: 100%;
+  width: 78%;
+  border-radius: inherit;
+  background: var(--ax-teal);
+}
+
+.authx-frag-a { top: 6%; left: 2%; animation: authx-frag-float 9s ease-in-out infinite; }
+.authx-frag-b { top: 0%; right: 4%; animation: authx-frag-float 11s ease-in-out 1.2s infinite; }
+.authx-frag-c { bottom: 4%; right: 10%; animation: authx-frag-float 10s ease-in-out 0.6s infinite; }
+
+@keyframes authx-frag-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+/* Beacon pulse at the far end of the bridge — the opportunity side. */
+.authx-beacon {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: authx-beacon 3.6s ease-in-out infinite;
+}
+
+@keyframes authx-beacon {
+  0%, 100% { opacity: 0.35; transform: scale(1); }
+  50% { opacity: 0.9; transform: scale(1.35); }
+}
+
+/* ------------------------------------------------------------------ */
+/* Reduced motion: static composition, no parallax, no float.          */
+/* ------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  .authx-card,
+  .authx-alert,
+  .authx-scene,
+  .authx-scene-sway,
+  .authx-frag,
+  .authx-flow,
+  .authx-beacon,
+  .authx-strength-bar > span {
+    animation: none !important;
+  }
+  .authx-scene-3d { transition: none; transform: rotateX(11deg) rotateY(-13deg); }
+  .authx-btn, .authx-input, .authx-choice { transition: none; }
+}
+
+/* Low-powered / small screens: drop backdrop blur and 3D layers. */
+@media (max-width: 1023px), (prefers-reduced-motion: reduce) {
+  .authx-frag { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}

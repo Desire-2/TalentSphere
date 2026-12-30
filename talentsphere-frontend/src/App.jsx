@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useParams, useLocation } from 'react-router-dom';
 import { Toaster } from './components/ui/sonner';
 import config from './config/environment.js';
 import Home from './pages/CareerLanding';
@@ -33,6 +33,7 @@ import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
 import ForgotPassword from './pages/auth/ForgotPassword';
 import ResetPassword from './pages/auth/ResetPassword';
+import VerifyEmail from './pages/auth/VerifyEmail';
 import Profile from './pages/Profile';
 import CompanyProfile from './pages/CompanyProfile';
 import CompanyDetail from './pages/CompanyDetail';
@@ -110,6 +111,16 @@ function LegacyOpportunityRedirect({ kind }) {
   return <Navigate to={`/discover/${kind}/${id}`} replace />;
 }
 
+// The community widget belongs to the public site; it must not cover the
+// focused authentication experience.
+const AUTH_ROUTES = new Set(['/login', '/register', '/forgot-password', '/reset-password', '/verify-email']);
+
+function GlobalFloatingCTA() {
+  const { pathname } = useLocation();
+  if (AUTH_ROUTES.has(pathname)) return null;
+  return <FloatingWhatsAppButton />;
+}
+
 function App() {
   // Validate environment configuration on app startup
   useEffect(() => {
@@ -158,11 +169,13 @@ function App() {
             <Route path="recommendations" element={<Navigate to="/career" replace />} />
           </Route>
 
-          {/* Auth routes (no layout) */}
+          {/* Auth routes (no layout). /verify-email receives the token links
+              sent by the backend email service. */}
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
-          <Route path="/forgot-password" element={<div className="atlas-auth"><ForgotPassword /></div>} />
-          <Route path="/reset-password" element={<div className="atlas-auth"><ResetPassword /></div>} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/verify-email" element={<VerifyEmail />} />
 
           {/* Common Dashboard Route - automatically routes to correct dashboard based on user role */}
           <Route path="/dashboard" element={
@@ -332,7 +345,7 @@ function App() {
           {/* 404 - redirect all unknown routes to home */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-        <FloatingWhatsAppButton />
+        <GlobalFloatingCTA />
       </Router>
       <Toaster />
     </AuthInitializer>

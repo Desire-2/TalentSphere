@@ -4,6 +4,7 @@
 @import './components/ui/animations.css';
 @import './styles/career.css';
 @import './styles/atlas.css';
+@import './styles/auth-experience.css';
 
 @custom-variant dark (&:is(.dark *));
 

@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { API_CONFIG } from '../../config/environment';
+import { GENERIC_ERROR, GENERIC_NETWORK_ERROR, isNetworkError } from '../../utils/errors';
 import { 
   Card, 
   CardHeader, 
@@ -77,13 +78,9 @@ const ForgotPassword = () => {
         setEmailSent(Object.prototype.hasOwnProperty.call(result, 'email_sent') ? !!result.email_sent : false);
       }
     } catch (err) {
-      // Detect a common connection error (e.g., ERR_CONNECTION_REFUSED / failed to fetch)
-      const msg = err && err.message ? err.message.toLowerCase() : '';
-      if (msg.includes('failed to fetch') || msg.includes('networkrequest failed') || msg.includes('network error') || msg.includes('networkrequestfailed')) {
-        setError('Cannot reach backend server. Please make sure the backend is running and reachable.');
-      } else {
-        setError('Network error. Please check your connection and try again.');
-      }
+      // Never surface transport details (URLs, DNS, "backend running"); collapse
+      // connection failures to a generic message.
+      setError(isNetworkError(err) ? GENERIC_NETWORK_ERROR : GENERIC_ERROR);
       setEmailSent(false);
     } finally {
       setIsSubmitting(false);

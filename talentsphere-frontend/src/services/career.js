@@ -1,6 +1,12 @@
 // Career platform API client. Kept separate from the legacy api.js so new
 // endpoints can expose HTTP status codes and validation details to the UI.
 import config from '../config/environment.js';
+import {
+  GENERIC_ERROR,
+  GENERIC_NETWORK_ERROR,
+  isNetworkError,
+  userError,
+} from '../utils/errors';
 
 const BASE_URL = config.API.BASE_URL || '/api';
 
@@ -11,27 +17,42 @@ function authHeaders() {
 
 async function request(path, { method = 'GET', body, headers = {} } = {}) {
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
-  const response = await fetch(`${BASE_URL}${path}`, {
-    method,
-    credentials: 'include',
-    headers: {
-      Accept: 'application/json',
-      ...(body && !isForm ? { 'Content-Type': 'application/json' } : {}),
-      ...authHeaders(),
-      ...headers,
-    },
-    body: body ? (isForm ? body : JSON.stringify(body)) : undefined,
-  });
+  let response;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, {
+      method,
+      credentials: 'include',
+      headers: {
+        Accept: 'application/json',
+        ...(body && !isForm ? { 'Content-Type': 'application/json' } : {}),
+        ...authHeaders(),
+        ...headers,
+      },
+      body: body ? (isForm ? body : JSON.stringify(body)) : undefined,
+    });
+  } catch (error) {
+    // Transport-level failure (offline, DNS, unreachable host). Hide details.
+    if (isNetworkError(error)) {
+      throw userError(GENERIC_NETWORK_ERROR, { code: 'NETWORK_ERROR', details: error });
+    }
+    throw error;
+  }
+
   const text = await response.text();
   let data = {};
   try {
     data = text ? JSON.parse(text) : {};
   } catch {
-    data = { message: text.slice(0, 200) };
+    // Non-JSON body: keep the raw text out of the user-facing message.
+    data = {};
   }
+
   if (!response.ok) {
-    const error = new Error(data.message || data.error || `Request failed (${response.status})`);
-    error.status = response.status;
+    // Preserve intentional backend copy on 4xx; collapse server faults and
+    // missing messages into a generic note.
+    const isClientError = response.status >= 400 && response.status < 500;
+    const businessMessage = isClientError ? (data?.message || data?.error) : null;
+    const error = userError(businessMessage || GENERIC_ERROR, { status: response.status });
     error.data = data;
     throw error;
   }
@@ -148,10 +169,18 @@ export const careerApi = {
 };
 
 export async function downloadCareerDocument(document) {
-  const response = await fetch(`${BASE_URL}/career/documents/${document.id}/download`, {
-    headers: authHeaders(),
-    credentials: 'include',
-  });
+  let response;
+  try {
+    response = await fetch(`${BASE_URL}/career/documents/${document.id}/download`, {
+      headers: authHeaders(),
+      credentials: 'include',
+    });
+  } catch (error) {
+    if (isNetworkError(error)) {
+      throw userError(GENERIC_NETWORK_ERROR, { code: 'NETWORK_ERROR', details: error });
+    }
+    throw error;
+  }
   const contentType = response.headers.get('content-type') || '';
   if (contentType.includes('application/pdf')) {
     const blob = await response.blob();
@@ -165,8 +194,12 @@ export async function downloadCareerDocument(document) {
     URL.revokeObjectURL(url);
     return { format: 'pdf' };
   }
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.message || 'Download failed');
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const isClientError = response.status >= 400 && response.status < 500;
+    const businessMessage = isClientError ? (data?.message || data?.error) : null;
+    throw userError(businessMessage || GENERIC_ERROR, { status: response.status });
+  }
   return { format: 'html', html: data.html, message: data.message };
 }
 

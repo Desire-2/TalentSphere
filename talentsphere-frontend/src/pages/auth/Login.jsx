@@ -104,8 +104,9 @@ const Login = () => {
         ...(redirectDestination.state && { state: redirectDestination.state })
       });
     } catch (error) {
-      console.error('Login failed:', error);
-      // Error is handled by the store
+      // The user-safe message is surfaced by the store; keep raw details out of
+      // the production console.
+      if (import.meta.env.DEV) console.error('Login failed:', error);
     }
   };
 

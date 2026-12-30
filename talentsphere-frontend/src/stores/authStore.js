@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { authService } from '../services/auth';
+import { toUserMessage } from '../utils/errors';
 
 let logoutPromise = null;
 let initializePromise = null;
@@ -59,7 +60,7 @@ export const useAuthStore = create((set, get) => ({
       });
       return data;
     } catch (error) {
-      set({ isLoading: false, error: error.message || 'Login failed' });
+      set({ isLoading: false, error: toUserMessage(error, 'Login failed') });
       throw error;
     }
   },
@@ -78,12 +79,13 @@ export const useAuthStore = create((set, get) => ({
       });
       return data;
     } catch (error) {
-      const errorMessage = error.message || 'Registration failed';
+      const errorMessage = toUserMessage(error, 'Registration failed');
 
-      // If the account was created but the response was interrupted, recover
-      // with a login instead of leaving a half-created client session.
+      // If the account was created but the response was interrupted by a
+      // network failure, recover with a login instead of leaving a half-created
+      // client session.
       if (
-        errorMessage.includes('Cannot connect to server') &&
+        error?.code === 'NETWORK_ERROR' &&
         userData?.email &&
         userData?.password
       ) {
@@ -191,7 +193,7 @@ export const useAuthStore = create((set, get) => ({
       set({ user: data.user, isLoading: false, error: null });
       return data;
     } catch (error) {
-      set({ isLoading: false, error: error.message || 'Profile update failed' });
+      set({ isLoading: false, error: toUserMessage(error, 'Profile update failed') });
       throw error;
     }
   },
@@ -203,7 +205,7 @@ export const useAuthStore = create((set, get) => ({
       set({ isLoading: false, error: null });
       return data;
     } catch (error) {
-      set({ isLoading: false, error: error.message || 'Password change failed' });
+      set({ isLoading: false, error: toUserMessage(error, 'Password change failed') });
       throw error;
     }
   },
@@ -218,7 +220,7 @@ export const useAuthStore = create((set, get) => ({
       set({ user: data, isLoading: false, error: null });
       return data;
     } catch (error) {
-      set({ isLoading: false, error: error.message || 'Failed to refresh profile' });
+      set({ isLoading: false, error: toUserMessage(error, 'Failed to refresh profile') });
       throw error;
     }
   },

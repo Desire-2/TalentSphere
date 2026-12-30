@@ -7,6 +7,7 @@ import {
 import {
   careerApi, deadlineLabel, ELIGIBILITY_LABELS, formatDate,
 } from '../../services/career';
+import { toUserMessage } from '../../utils/errors';
 import { useAuthStore } from '../../stores/authStore';
 import { ShareOpportunity } from './ShareOpportunity';
 import { applyModeLabel, opportunityFacts } from './presentation';
@@ -74,7 +75,7 @@ export function ErrorState({ error, onRetry }) {
         <AlertCircle size={18} className="mt-0.5 shrink-0" />
         <div className="flex-1">
           <p className="font-semibold">Something went wrong</p>
-          <p className="mt-1 leading-relaxed">{error?.message || String(error)}</p>
+          <p className="mt-1 leading-relaxed">{toUserMessage(error)}</p>
           {error?.data?.errors && (
             <ul className="mt-2 list-disc pl-5">
               {Object.entries(error.data.errors).map(([field, message]) => (

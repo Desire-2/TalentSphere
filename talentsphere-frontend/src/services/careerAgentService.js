@@ -6,6 +6,12 @@
 
 import { API_CONFIG } from '../config/environment';
 import { authService } from './auth';
+import {
+  GENERIC_ERROR,
+  GENERIC_NETWORK_ERROR,
+  isNetworkError,
+  userError,
+} from '../utils/errors';
 
 const BASE = `${API_CONFIG.BASE_URL}/career-agent`;
 
@@ -26,7 +32,16 @@ async function request(path, { method = 'GET', body, formData, signal } = {}, re
     config.headers['Content-Type'] = 'application/json';
     config.body = JSON.stringify(body);
   }
-  const response = await fetch(`${BASE}${path}`, config);
+  let response;
+  try {
+    response = await fetch(`${BASE}${path}`, config);
+  } catch (error) {
+    // Transport-level failure (offline, DNS, unreachable host). Hide details.
+    if (isNetworkError(error)) {
+      throw userError(GENERIC_NETWORK_ERROR, { code: 'NETWORK_ERROR', details: error });
+    }
+    throw error;
+  }
   if (response.status === 401 && retryAuth) {
     if (await refreshAccessToken()) {
       return request(path, { method, body, formData, signal }, false);
@@ -36,7 +51,14 @@ async function request(path, { method = 'GET', body, formData, signal } = {}, re
   const isJson = (response.headers.get('content-type') || '').includes('application/json');
   const data = isJson ? await response.json().catch(() => ({})) : await response.blob();
   if (!response.ok) {
-    const error = new Error(data?.error || `Request failed (${response.status})`);
+    // Preserve intentional backend copy on 4xx; collapse server faults and
+    // missing messages into a generic note.
+    const isClientError = response.status >= 400 && response.status < 500;
+    const businessMessage = isClientError ? data?.error : null;
+    const error = userError(
+      businessMessage || GENERIC_ERROR,
+      { status: response.status, code: data?.code }
+    );
     error.status = response.status;
     error.code = data?.code;
     error.usage = data?.usage;
@@ -74,17 +96,27 @@ function filenameFromResponse(response, fallback) {
 }
 
 async function authenticatedBlob(path, retryAuth = true) {
-  const response = await fetch(`${BASE}${path}`, {
-    method: 'GET',
-    credentials: 'include',
-    headers: authHeaders(),
-  });
+  let response;
+  try {
+    response = await fetch(`${BASE}${path}`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: authHeaders(),
+    });
+  } catch (error) {
+    if (isNetworkError(error)) {
+      throw userError(GENERIC_NETWORK_ERROR, { code: 'NETWORK_ERROR', details: error });
+    }
+    throw error;
+  }
   if (response.status === 401 && retryAuth && await refreshAccessToken()) {
     return authenticatedBlob(path, false);
   }
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    const error = new Error(data?.error || `Download failed (${response.status})`);
+    const isClientError = response.status >= 400 && response.status < 500;
+    const businessMessage = isClientError ? data?.error : null;
+    const error = userError(businessMessage || GENERIC_ERROR, { status: response.status });
     error.status = response.status;
     error.details = data;
     throw error;

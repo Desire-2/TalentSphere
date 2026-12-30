@@ -29,7 +29,9 @@ export const authService = {
       
       return response;
     } catch (error) {
-      console.error('Registration service error:', error);
+      // The user-safe message is surfaced by the store; keep raw details out of
+      // the production console.
+      if (import.meta.env.DEV) console.error('Registration service error:', error);
       // Rethrow the error to be handled by the store
       throw error;
     }

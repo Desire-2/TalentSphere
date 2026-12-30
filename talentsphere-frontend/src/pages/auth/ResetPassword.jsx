@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { API_CONFIG } from '../../config/environment';
+import { toUserMessage } from '../../utils/errors';
 import { 
   Card, 
   CardHeader, 
@@ -118,7 +119,7 @@ const ResetPassword = () => {
           setError(result.message || 'Invalid or expired reset token');
         }
       } catch (_err) {
-        setError('Network error. Please check your connection.');
+        setError(toUserMessage(_err));
       } finally {
         setIsVerifying(false);
       }
@@ -156,7 +157,7 @@ const ResetPassword = () => {
         setError(result.error || 'Failed to reset password');
       }
     } catch (_err) {
-      setError('Network error. Please check your connection and try again.');
+      setError(toUserMessage(_err));
     } finally {
       setIsSubmitting(false);
     }

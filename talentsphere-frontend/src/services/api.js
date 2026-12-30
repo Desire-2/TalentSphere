@@ -1,5 +1,11 @@
 // API service for AfriTech Opportunities backend connection
 import config from '../config/environment.js';
+import {
+  GENERIC_ERROR,
+  GENERIC_NETWORK_ERROR,
+  isNetworkError,
+  userError,
+} from '../utils/errors';
 
 // Environment-based configuration from centralized config
 const API_BASE_URL = config.API.BASE_URL;
@@ -162,23 +168,30 @@ class ApiService {
         }
 
         const trimmedText = responseText.trim();
-        
-        // Check if response is HTML (error page) instead of JSON
-        if (trimmedText.toLowerCase().startsWith('<!doctype') || 
-            trimmedText.toLowerCase().startsWith('<html')) {
-          console.error('❌ Server returned HTML instead of JSON');
-          console.error('URL:', url);
-          console.error('Status:', response.status);
-          console.error('Response preview:', trimmedText.substring(0, 500));
-          throw new Error(`Server error (${response.status}): API returned HTML instead of JSON. This may indicate a CORS issue or server misconfiguration.`);
+
+        // A non-JSON body (HTML error page, plain text) means a server or proxy
+        // misconfiguration. Surface a generic message and keep the raw body for
+        // debugging only — never expose it to the UI.
+        const looksLikeHtml =
+          trimmedText.toLowerCase().startsWith('<!doctype') ||
+          trimmedText.toLowerCase().startsWith('<html');
+        const looksLikePlainText =
+          trimmedText.length > 0 && !trimmedText.startsWith('{') && !trimmedText.startsWith('[');
+
+        if (looksLikeHtml || looksLikePlainText) {
+          if (ENABLE_DEBUG_LOGS) {
+            console.error('❌ Server returned a non-JSON response', {
+              status: response.status,
+              url,
+              preview: trimmedText.substring(0, 200)
+            });
+          }
+          throw userError(GENERIC_ERROR, {
+            status: response.status,
+            details: trimmedText.substring(0, 500)
+          });
         }
-        
-        // Check if response is plain text that's not JSON
-        if (trimmedText.length > 0 && !trimmedText.startsWith('{') && !trimmedText.startsWith('[')) {
-          console.warn('⚠️ Server returned plain text instead of JSON:', trimmedText.substring(0, 100));
-          throw new Error(`Server returned plain text instead of JSON: "${trimmedText.substring(0, 50)}"`);
-        }
-        
+
         // Only parse if there's content
         if (trimmedText.length > 0) {
           data = JSON.parse(responseText);
@@ -186,17 +199,17 @@ class ApiService {
           data = {};
         }
       } catch (jsonError) {
-        // Re-throw if it's already our custom error
-        if (jsonError.message.includes('API endpoint not found') || 
-            jsonError.message.includes('API returned HTML') ||
-            jsonError.message.includes('plain text') ||
-            jsonError.message.includes('Network error')) {
-          throw jsonError;
+        // Re-throw the normalized server error as-is.
+        if (jsonError.userSafe) throw jsonError;
+
+        // The body was present but not valid JSON.
+        if (ENABLE_DEBUG_LOGS) {
+          console.error('❌ Failed to parse JSON response:', jsonError);
         }
-        
-        console.error('❌ Failed to parse JSON response:', jsonError);
-        console.error('Response was:', response);
-        throw new Error(`Server returned invalid JSON. Status: ${response.status}. ${jsonError.message}`);
+        throw userError(GENERIC_ERROR, {
+          status: response.status,
+          details: jsonError
+        });
       }
 
       if (ENABLE_API_LOGGING) {
@@ -268,41 +281,48 @@ class ApiService {
           }
         }
         
-        // Create detailed error message
-        const errorMessage = data.error || data.message || `HTTP ${response.status}: ${response.statusText}`;
+        // Surface only intentional backend copy (validation/business errors on
+        // 4xx). Server faults and missing messages collapse to a generic note so
+        // no status text or internal detail reaches the UI.
+        const isClientError = response.status >= 400 && response.status < 500;
+        const businessMessage = isClientError ? (data?.error || data?.message) : null;
+        const errorMessage = businessMessage || GENERIC_ERROR;
+
         if (ENABLE_DEBUG_LOGS) {
           console.error('❌ API Error Details:', {
             status: response.status,
             statusText: response.statusText,
-            errorMessage: errorMessage,
+            rawError: data?.error || data?.message,
             fullResponse: data
           });
         }
-        
-        const apiError = new Error(errorMessage);
-        apiError.status = response.status;
-        apiError.payload = data;
+
+        const apiError = userError(errorMessage, {
+          status: response.status,
+          payload: data
+        });
         throw apiError;
       }
 
       return data;
     } catch (error) {
-      // Check if it's a network error
-      if (error instanceof TypeError && error.message.includes('fetch')) {
-        const networkError = `Cannot connect to server at ${this.baseURL}. Please check if the backend is running.`;
+      // Transport-level failure (DNS, offline, unreachable host, CORS). Never
+      // surface the backend URL or transport details — show a generic message
+      // and keep the raw cause for debugging only.
+      if (isNetworkError(error)) {
         if (ENABLE_DEBUG_LOGS) {
           console.error('❌ Network Error:', {
             url: url,
-            message: networkError,
             originalError: error.message,
             apiBaseUrl: API_BASE_URL
           });
         }
-        const networkFailure = new Error(networkError);
-        networkFailure.code = 'NETWORK_ERROR';
-        throw networkFailure;
+        throw userError(GENERIC_NETWORK_ERROR, {
+          code: 'NETWORK_ERROR',
+          details: error
+        });
       }
-      
+
       if (ENABLE_DEBUG_LOGS) {
         console.error('❌ API request failed:', {
           url: url,

@@ -596,16 +596,24 @@ def validate_opportunity_payload(payload, opportunity_type, kind=KIND_JOB):
     optional_fields = (schema or {}).get('optional_fields', [])
     all_fields = list(required_fields) + [f for f in optional_fields if f not in required_fields]
 
-    for field in required_fields:
-        value = _field_value(field, payload, details)
-        if not _is_empty(value):
-            continue
-        # Deadline is represented on the parent record for scholarships.
-        if field == 'application_deadline' and payload.get('application_deadline'):
-            continue
-        if field == 'deadline' and (payload.get('application_deadline') or payload.get('expires_at')):
-            continue
-        errors[field] = f'{_field_label(field)} is required for {schema["label"]}.'
+    # Job drafts may be saved while category details are still incomplete; the
+    # composer tracks the missing fields and publishing enforces them. Explicit
+    # calls without a draft status (and scholarship drafts, which always require
+    # a deadline) keep the full required-field check.
+    enforce_required = not (
+        kind == KIND_JOB and payload.get('status') == 'draft'
+    )
+    if enforce_required:
+        for field in required_fields:
+            value = _field_value(field, payload, details)
+            if not _is_empty(value):
+                continue
+            # Deadline is represented on the parent record for scholarships.
+            if field == 'application_deadline' and payload.get('application_deadline'):
+                continue
+            if field == 'deadline' and (payload.get('application_deadline') or payload.get('expires_at')):
+                continue
+            errors[field] = f'{_field_label(field)} is required for {schema["label"]}.'
 
     # Format checks and normalisation for every schema field with a value.
     for field in all_fields:

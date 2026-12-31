@@ -85,6 +85,26 @@ def _unique_slug(title, organisation):
     return slug
 
 
+def _default_job_category():
+    """Return a category for composer-created jobs, creating a General one if needed.
+
+    The unified opportunity composer only needs the code-managed type taxonomy;
+    it does not require admins to have seeded the legacy job_categories table.
+    """
+    category = JobCategory.query.order_by(JobCategory.id).first()
+    if category:
+        return category
+    category = JobCategory(
+        name='General',
+        slug='general',
+        description='General opportunities',
+        is_active=True,
+    )
+    db.session.add(category)
+    db.session.flush()
+    return category
+
+
 def _job_state(job):
     """The composer-shaped view of a stored job.
 
@@ -276,6 +296,7 @@ def _apply_payload(job, data, user):
 
     details = data.get('details') or {}
     payload = dict(data)
+    payload.setdefault('status', job.status or 'draft')
     payload.setdefault('employment_type', EMPLOYMENT_TYPE_BY_OPPORTUNITY[opportunity_type])
     payload.setdefault('experience_level', 'entry')
     validation = validate_opportunity_payload(payload, opportunity_type)
@@ -577,10 +598,7 @@ def create_opportunity(current_user):
             if not db.session.get(JobCategory, category_id):
                 return _error('Category not found.', 422, errors={'category_id': 'Unknown category.'})
         else:
-            category = JobCategory.query.first()
-            if not category:
-                return _error('Create a job category before publishing opportunities.', 422)
-            category_id = category.id
+            category_id = _default_job_category().id
 
         job = Job(
             company_id=company.id if company else None,

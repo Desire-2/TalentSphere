@@ -328,6 +328,72 @@ def _scholarship_payload(**overrides):
     return payload
 
 
+def test_default_job_category_is_created_when_missing(monkeypatch, flask_app):
+    """A fresh/self-healed database may have no legacy job_categories rows."""
+    from src.models.job import JobCategory
+    from src.models.user import db
+    from src.routes import opportunity_management as management
+
+    class EmptyQuery:
+        def order_by(self, *args, **kwargs):
+            return self
+
+        def first(self):
+            return None
+
+    class EmptyCategoryModel:
+        query = EmptyQuery()
+        id = JobCategory.id
+
+        def __new__(cls, **kwargs):
+            return JobCategory(**kwargs)
+
+    monkeypatch.setattr(management, 'JobCategory', EmptyCategoryModel)
+    category = management._default_job_category()
+    try:
+        assert category.name == 'General'
+        assert category.slug == 'general'
+        assert category.id is not None
+    finally:
+        db.session.rollback()
+
+
+def test_incomplete_job_draft_saves_but_publishing_requires_category_fields(client, users):
+    token = auth(users['employer']['token'])
+    created = client.post('/api/career/opportunities', headers=token, json={
+        'opportunity_type': 'internship',
+        'title': 'Design Intern',
+        'description': 'A paid design internship in Kigali.',
+        'details': {'duration_months': 8},
+        'status': 'draft',
+    })
+    assert created.status_code == 201, created.get_json()
+    opportunity = created.get_json()['opportunity']
+    assert opportunity['status'] == 'draft'
+    assert opportunity['details']['duration_months'] == 8
+    job_id = opportunity['ref_id']
+
+    publish = client.put(
+        f'/api/career/opportunities/{job_id}', headers=token, json={'status': 'published'},
+    )
+    assert publish.status_code == 422, publish.get_json()
+    errors = publish.get_json()['errors']
+    assert 'stipend' in errors
+    assert 'study_level' in errors
+    assert 'duration_months' not in errors
+
+    completed = client.put(
+        f'/api/career/opportunities/{job_id}',
+        headers=token,
+        json={
+            'status': 'published',
+            'details': {'stipend': 500, 'study_level': 'undergraduate'},
+        },
+    )
+    assert completed.status_code == 200, completed.get_json()
+    assert completed.get_json()['opportunity']['status'] == 'published'
+
+
 def test_scholarship_is_created_updated_and_read_through_the_composer(client, users, flask_app):
     token = auth(users['employer']['token'])
 

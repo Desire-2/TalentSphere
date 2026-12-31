@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, Save, Upload, X, Plus, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowUpRight, FileText, Loader2, Save, Upload, X, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { careerApi } from '../../services/career';
 import api from '../../services/api';
@@ -34,6 +34,22 @@ function parseSkills(value) {
   } catch {
     return String(value);
   }
+}
+
+const CV_MAX_SIZE = 10 * 1024 * 1024;
+const CV_ACCEPTED_EXTENSIONS = ['.pdf', '.docx', '.png', '.jpg', '.jpeg', '.tif', '.tiff', '.webp', '.bmp'];
+const CV_ACCEPT_ATTR = CV_ACCEPTED_EXTENSIONS.join(',');
+
+function formatFileSize(bytes = 0) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function getFileExtension(name = '') {
+  const dot = String(name).lastIndexOf('.');
+  return dot >= 0 ? String(name).slice(dot).toLowerCase() : '';
 }
 
 function formatCvValue(value) {
@@ -82,9 +98,12 @@ export default function CareerProfile() {
   const [extLoading, setExtLoading] = useState(false);
 
   const [cvFile, setCvFile] = useState(null);
+  const [cvFileError, setCvFileError] = useState('');
+  const [cvDragActive, setCvDragActive] = useState(false);
   const [cvImport, setCvImport] = useState(null);
   const [cvBusy, setCvBusy] = useState(false);
   const [decisions, setDecisions] = useState({});
+  const cvInputRef = useRef(null);
 
   // Extension drafts
   const [weDraft, setWeDraft] = useState({ job_title: '', company_name: '', start_date: '', is_current: false, description: '' });
@@ -168,14 +187,68 @@ export default function CareerProfile() {
     }
   };
 
+  const resetCvInput = () => {
+    if (cvInputRef.current) cvInputRef.current.value = '';
+  };
+
+  const openCvPicker = () => {
+    if (cvBusy) return;
+    cvInputRef.current?.click();
+  };
+
+  const handleCvFile = (file) => {
+    if (!file) return;
+    const extension = getFileExtension(file.name);
+    if (!CV_ACCEPTED_EXTENSIONS.includes(extension)) {
+      const message = 'Unsupported file type. Use PDF, DOCX, PNG, JPG, TIF, WEBP or BMP.';
+      setCvFileError(message);
+      toast.error(message);
+      resetCvInput();
+      return;
+    }
+    if (file.size > CV_MAX_SIZE) {
+      const message = 'File size exceeds 10 MB. Please choose a smaller CV.';
+      setCvFileError(message);
+      toast.error(message);
+      resetCvInput();
+      return;
+    }
+    if (file.size === 0) {
+      const message = 'This file is empty. Please choose another CV.';
+      setCvFileError(message);
+      toast.error(message);
+      resetCvInput();
+      return;
+    }
+    setCvFileError('');
+    setCvFile(file);
+  };
+
+  const clearCvFile = () => {
+    setCvFile(null);
+    setCvFileError('');
+    resetCvInput();
+  };
+
+  const handleCvDrop = (event) => {
+    event.preventDefault();
+    setCvDragActive(false);
+    if (cvBusy) return;
+    const dropped = event.dataTransfer?.files?.[0];
+    if (dropped) handleCvFile(dropped);
+  };
+
   const uploadCv = async () => {
     if (!cvFile) { toast.error('Choose a CV file first.'); return; }
     setCvBusy(true);
+    setCvFileError('');
     try {
       const res = await api.createCvImport(cvFile);
       const nextImport = res.import || res;
       setCvImport(nextImport);
       setDecisions({});
+      setCvFile(null);
+      resetCvInput();
       const count = nextImport?.items?.length || 0;
       if (count === 0) {
         toast.warning('CV text was extracted, but no profile fields could be proposed. Check the extracted text below or try a clearer CV.');
@@ -226,7 +299,7 @@ export default function CareerProfile() {
         );
       }
       setCvImport(null);
-      setCvFile(null);
+      clearCvFile();
       setDecisions({});
       await load();
     } catch (err) {
@@ -243,7 +316,7 @@ export default function CareerProfile() {
       await api.rejectCvImport(cvImport.id);
       toast.info('CV import rejected.');
       setCvImport(null);
-      setCvFile(null);
+      clearCvFile();
       setDecisions({});
     } catch (err) {
       toast.error(err.message || 'Could not reject.');
@@ -347,18 +420,123 @@ export default function CareerProfile() {
       {/* CV reviewed import */}
       <section className="career-card mb-6 p-6">
         <h2 className="career-display text-xl text-[#0B1C3A]">Import from CV (review before applying)</h2>
-        <p className="mt-2 text-sm text-[#5D6B7E]">Upload PDF/DOCX/image. We extract text, propose changes grouped by section, then you approve or skip each item. Nothing is saved until you apply.</p>
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <input type="file" accept=".pdf,.docx,.png,.jpg,.jpeg,.tiff" onChange={(e) => setCvFile(e.target.files?.[0] || null)} className="text-sm" />
-          <button type="button" className="career-btn career-btn-outline career-btn-sm" onClick={uploadCv} disabled={cvBusy || !cvFile}>
-            <Upload size={14} />{cvBusy ? 'Processing…' : 'Analyze CV'}
-          </button>
+        <p className="mt-2 text-sm text-[#5D6B7E]">Drag and drop a PDF, DOCX, or image. We extract text, propose changes grouped by section, then you approve or skip each item. Nothing is saved until you apply.</p>
+
+        <div className="mt-4">
+          <div
+            role={cvFile ? undefined : 'button'}
+            tabIndex={cvFile ? undefined : 0}
+            aria-label={cvFile ? undefined : 'Upload your CV'}
+            aria-busy={cvBusy}
+            onClick={cvFile ? undefined : openCvPicker}
+            onKeyDown={cvFile ? undefined : (event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                openCvPicker();
+              }
+            }}
+            onDragEnter={(event) => {
+              event.preventDefault();
+              if (!cvBusy) setCvDragActive(true);
+            }}
+            onDragOver={(event) => {
+              event.preventDefault();
+              if (!cvBusy) setCvDragActive(true);
+            }}
+            onDragLeave={(event) => {
+              event.preventDefault();
+              setCvDragActive(false);
+            }}
+            onDrop={handleCvDrop}
+            className={`group relative flex min-h-[112px] w-full items-center justify-center rounded-xl border-2 border-dashed px-4 py-5 transition ${
+              cvBusy
+                ? 'cursor-wait border-[#D8D5CF] bg-[#F9F8F6] opacity-80'
+                : cvDragActive
+                  ? 'border-[#0F766E] bg-[#F0FDFA] ring-2 ring-[#0F766E]/15'
+                  : cvFile
+                    ? 'border-[#C9D2D8] bg-white hover:border-[#9FB8B3]'
+                    : 'cursor-pointer border-[#D8D5CF] bg-[#FCFBF9] hover:border-[#9FB8B3] hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B1C3A]/20'
+            }`}
+          >
+            {cvFile ? (
+              <div className="flex w-full flex-wrap items-center gap-3 text-left">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E8EDF5] text-[#0B1C3A]">
+                  {cvBusy ? <Loader2 size={20} className="animate-spin" /> : <FileText size={20} />}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-[#0B1C3A]" title={cvFile.name}>{cvFile.name}</p>
+                  <p className="text-xs text-[#5D6B7E]">
+                    {getFileExtension(cvFile.name).replace('.', '').toUpperCase()} · {formatFileSize(cvFile.size)}
+                    {cvBusy ? ' · analyzing…' : ' · ready to analyze'}
+                  </p>
+                </div>
+                {!cvBusy && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="career-btn career-btn-outline career-btn-sm"
+                      onClick={(event) => { event.stopPropagation(); openCvPicker(); }}
+                    >
+                      Replace
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded-full p-2 text-[#5D6B7E] transition hover:bg-[#EFEDEA] hover:text-[#0B1C3A]"
+                      onClick={(event) => { event.stopPropagation(); clearCvFile(); }}
+                      aria-label="Remove selected CV"
+                      title="Remove file"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-2 py-1 text-center">
+                <span className={`flex h-12 w-12 items-center justify-center rounded-full bg-[#E8EDF5] text-[#0B1C3A] transition ${cvDragActive ? 'scale-105 bg-[#CCFBF1] text-[#0F766E]' : 'group-hover:bg-[#DCE7F3]'}`}>
+                  <Upload size={22} className={cvDragActive ? 'animate-bounce' : ''} />
+                </span>
+                <p className="text-sm font-semibold text-[#0B1C3A]">
+                  {cvDragActive ? 'Drop your CV to select it' : (
+                    <>Drag &amp; drop your CV here, or <span className="text-[#0F766E] underline underline-offset-2">browse files</span></>
+                  )}
+                </p>
+                <p className="text-xs text-[#5D6B7E]">PDF, DOCX, PNG, JPG, TIF, WEBP or BMP · up to 10 MB</p>
+              </div>
+            )}
+          </div>
+          <input
+            ref={cvInputRef}
+            type="file"
+            accept={CV_ACCEPT_ATTR}
+            className="hidden"
+            onChange={(event) => {
+              const selected = event.target.files?.[0];
+              handleCvFile(selected);
+              event.target.value = '';
+            }}
+          />
+          {cvFileError && (
+            <p role="alert" className="mt-2 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-[#B42318]">
+              <AlertCircle size={14} className="mt-0.5 shrink-0" />
+              <span>{cvFileError}</span>
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-[#5D6B7E]">Nothing is saved to your profile until you review and approve each item.</p>
+            <button type="button" className="career-btn career-btn-primary career-btn-sm min-w-[132px]" onClick={uploadCv} disabled={cvBusy || !cvFile}>
+              {cvBusy ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+              {cvBusy ? 'Analyzing CV…' : 'Analyze CV'}
+            </button>
+          </div>
         </div>
 
         {cvImport && (
           <div className="mt-6 rounded-lg border border-[#E3E1DC] bg-[#F9F8F6] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-semibold text-[#0B1C3A]">Review items (provenance: {cvImport.provenance?.parser || 'unknown'}, not verified)</p>
+              <p className="min-w-0 truncate text-sm font-semibold text-[#0B1C3A]" title={cvImport.original_filename || undefined}>
+                Review items{cvImport.original_filename ? ` from ${cvImport.original_filename}` : ''} (provenance: {cvImport.provenance?.parser || 'unknown'}, not verified)
+              </p>
               <div className="flex flex-wrap gap-2">
                 {(cvImport.items?.length || 0) > 0 && (
                   <>

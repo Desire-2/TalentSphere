@@ -316,19 +316,29 @@ def _parse_date(value: Any) -> Optional[date]:
     if lowered in {'present', 'current', 'now', 'ongoing'}:
         return None
 
-    formats = ('%Y-%m-%d', '%Y-%m', '%Y')
+    # Accept common resume date spellings: YYYY, YYYY-MM, YYYY-MM-DD,
+    # Mon YYYY, Month YYYY, MM/YYYY and YYYY/MM.
+    formats = (
+        '%Y-%m-%d', '%Y-%m', '%Y',
+        '%b %Y', '%B %Y', '%b, %Y', '%B, %Y',
+        '%m/%Y', '%m-%Y', '%Y/%m', '%Y.%m',
+    )
     for fmt in formats:
         try:
             parsed = datetime.strptime(value_str, fmt)
             if fmt == '%Y':
                 return date(parsed.year, 1, 1)
-            if fmt == '%Y-%m':
+            if fmt in ('%Y-%m', '%Y/%m', '%Y.%m', '%m/%Y', '%m-%Y'):
                 return date(parsed.year, parsed.month, 1)
             return parsed.date()
         except ValueError:
             continue
 
-    return None
+    # Handle ISO timestamps too.
+    try:
+        return datetime.fromisoformat(value_str.replace('Z', '+00:00')).date()
+    except ValueError:
+        return None
 
 
 def _to_list(value: Any) -> List[str]:
@@ -357,14 +367,22 @@ def _normalize_proficiency(value: Any) -> str:
 def _safe_salary_to_int(value: Any) -> Optional[int]:
     if value is None:
         return None
-    value_str = str(value)
-    numbers = re.findall(r'\d+', value_str.replace(',', ''))
-    if not numbers:
+    value_str = str(value).strip()
+    if not value_str:
+        return None
+    match = re.search(r'([0-9]+(?:\.[0-9]+)?)\s*([kKmM])?', value_str.replace(',', ''))
+    if not match:
         return None
     try:
-        return int(numbers[0])
+        number = float(match.group(1))
     except ValueError:
         return None
+    suffix = (match.group(2) or '').lower()
+    if suffix == 'k':
+        number *= 1000
+    elif suffix == 'm':
+        number *= 1000000
+    return int(round(number))
 
 
 def _is_blank(value: Any) -> bool:
@@ -434,25 +452,336 @@ def _extract_text_from_image(file_storage) -> Dict[str, Any]:
     }
 
 
+def _date_range_from_text(raw: Any):
+    """Convert a resume date string into (start, end, is_current)."""
+    text = str(raw or '').strip()
+    if not text:
+        return '', '', False
+    try:
+        from src.services.resume_intelligence.text import parse_date_ranges
+        ranges = parse_date_ranges(text)
+    except Exception:
+        ranges = []
+    if ranges:
+        first = ranges[0]
+        start_year, start_month = first['start']
+        start = f'{start_year:04d}-{start_month:02d}'
+        end_info = first.get('end')
+        if end_info is None:
+            return start, '', True
+        end_year, end_month = end_info
+        return start, f'{end_year:04d}-{end_month:02d}', False
+    year_match = re.search(r'(?:19|20)\d{2}', text)
+    if year_match:
+        lowered = text.lower()
+        is_current = any(word in lowered for word in ('present', 'current', 'ongoing', 'now', 'today'))
+        return year_match.group(0), '', is_current
+    return text, '', False
+
+
+def _entry_description(entry: Dict[str, Any]) -> str:
+    pieces: List[str] = []
+    text = str(entry.get('text') or '').strip()
+    if text:
+        pieces.append(text)
+    for bullet in entry.get('bullets') or []:
+        bullet_text = bullet.get('text') if isinstance(bullet, dict) else bullet
+        bullet_text = str(bullet_text or '').strip()
+        if bullet_text:
+            pieces.append(f'• {bullet_text}')
+    return '\n'.join(pieces).strip()
+
+
+def _extract_language_items(entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Parse free-form language section entries into {language, proficiency}."""
+    tokens: List[str] = []
+    for entry in entries:
+        for key in ('heading', 'subheading', 'text'):
+            value = str(entry.get(key) or '').strip()
+            if value:
+                tokens.extend(re.split(r'[,;\n·|]+', value))
+        for bullet in entry.get('bullets') or []:
+            bullet_text = bullet.get('text') if isinstance(bullet, dict) else bullet
+            if str(bullet_text or '').strip():
+                tokens.extend(re.split(r'[,;\n·|]+', str(bullet_text)))
+    languages: List[Dict[str, Any]] = []
+    seen = set()
+    proficiency_words = {'native', 'fluent', 'advanced', 'intermediate', 'basic'}
+    for raw_token in tokens:
+        token = raw_token.strip(' -–—•\t\r')
+        if not token or len(token) > 80:
+            continue
+        language = token
+        proficiency = 'Intermediate'
+        match = re.match(r'^(.+?)\s*[\(:\-–—]\s*([A-Za-z]+)\s*\)?$', token)
+        if match and match.group(2).strip().lower() in proficiency_words:
+            language = match.group(1).strip()
+            proficiency = match.group(2).strip().capitalize()
+        else:
+            words = token.split()
+            if len(words) > 1 and words[-1].strip('(),').lower() in proficiency_words:
+                language = ' '.join(words[:-1]).strip(' ,-–—()')
+                proficiency = words[-1].strip('(),').capitalize()
+        if not language or len(language) > 60:
+            continue
+        key = language.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        languages.append({'language': language, 'proficiency': proficiency})
+    return languages
+
+
+def _resume_content_to_profile_parse(content: Any) -> Dict[str, Any]:
+    """Map the deterministic resume parser output ({header, sections}) into the
+    flat profile schema that build_review_items and _apply_cv_decisions consume.
+
+    Without this conversion the deterministic parser (used whenever Gemini is
+    unavailable) produced review_items = [] and the candidate saw "No reviewable
+    items detected" even though text extraction succeeded.
+    """
+    content = content if isinstance(content, dict) else {}
+    header = content.get('header') if isinstance(content.get('header'), dict) else {}
+    links = [str(link).strip() for link in (header.get('links') or []) if str(link).strip()]
+
+    def find_link(predicate):
+        return next((link for link in links if predicate(link.lower())), '')
+
+    linkedin_url = find_link(lambda value: 'linkedin.com' in value)
+    github_url = find_link(lambda value: 'github.com' in value)
+    website_url = find_link(lambda value: 'linkedin.com' not in value and 'github.com' not in value)
+
+    full_name = re.sub(r'\s+', ' ', str(header.get('name') or '').strip())
+    name_parts = full_name.split(' ') if full_name else []
+    first_name = name_parts[0] if name_parts else ''
+    last_name = ' '.join(name_parts[1:]) if len(name_parts) > 1 else ''
+
+    parsed: Dict[str, Any] = {
+        'personal_info': {
+            'first_name': first_name,
+            'last_name': last_name,
+            'email': str(header.get('email') or '').strip(),
+            'phone': str(header.get('phone') or '').strip(),
+            'location': str(header.get('location') or '').strip(),
+            'linkedin_url': linkedin_url,
+            'github_url': github_url,
+            'portfolio_url': website_url,
+            'website_url': '',
+        },
+        'professional_summary': {'summary': ''},
+        'job_preferences': {
+            'desired_job_title': str(header.get('professional_title') or '').strip(),
+            'employment_type': '',
+            'preferred_location': '',
+            'salary_expectation': '',
+            'availability': '',
+        },
+        'work_experience': [],
+        'education': [],
+        'certifications': [],
+        'skills': {'technical_skills': [], 'soft_skills': [], 'languages_of_work': []},
+        'projects': [],
+        'awards': [],
+        'languages': [],
+        'volunteer_experience': [],
+        'professional_memberships': [],
+    }
+
+    summary_parts: List[str] = []
+    for section in content.get('sections') or []:
+        if not isinstance(section, dict):
+            continue
+        section_type = str(section.get('type') or '').strip().lower()
+        entries = [entry for entry in (section.get('entries') or []) if isinstance(entry, dict)]
+
+        if section_type == 'summary':
+            for entry in entries:
+                text = _entry_description(entry)
+                if text:
+                    summary_parts.append(text)
+        elif section_type in ('skills', 'technical_skills', 'soft_skills'):
+            for entry in entries:
+                heading = str(entry.get('heading') or '').strip()
+                label = _normalise_key(heading)
+                values = _to_list(_entry_description(entry))
+                if not values:
+                    continue
+                if 'language' in label:
+                    bucket = parsed['skills']['languages_of_work']
+                elif 'soft' in label or section_type == 'soft_skills':
+                    bucket = parsed['skills']['soft_skills']
+                else:
+                    bucket = parsed['skills']['technical_skills']
+                for value in values:
+                    if value and value not in bucket:
+                        bucket.append(value)
+        elif section_type in ('experience', 'work_experience'):
+            for entry in entries:
+                heading = str(entry.get('heading') or '').strip()
+                subheading = str(entry.get('subheading') or '').strip()
+                start, end, is_current = _date_range_from_text(entry.get('dates'))
+                description = _entry_description(entry)
+                if not any((heading, subheading, description, start)):
+                    continue
+                # Continuation line split into its own entry (no company/date):
+                # merge it into the previous role rather than proposing a bogus job.
+                if parsed['work_experience'] and not start and not subheading:
+                    continuation = '\n'.join(part for part in (heading, description) if part)
+                    if continuation:
+                        previous = parsed['work_experience'][-1]
+                        previous['description'] = '\n'.join(
+                            part for part in (previous.get('description'), continuation) if part
+                        )
+                    continue
+                parsed['work_experience'].append({
+                    'job_title': heading,
+                    'company': subheading,
+                    'location': str(entry.get('location') or '').strip(),
+                    'start_date': start,
+                    'end_date': end,
+                    'is_current': is_current,
+                    'description': description,
+                })
+        elif section_type == 'education':
+            for entry in entries:
+                heading = str(entry.get('heading') or '').strip()
+                subheading = str(entry.get('subheading') or '').strip()
+                start, end, _ = _date_range_from_text(entry.get('dates'))
+                description = _entry_description(entry)
+                if not any((heading, subheading, description)):
+                    continue
+                gpa_match = re.search(r'\bgpa\b\s*[:\-]?\s*([0-9]+(?:\.[0-9]+)?)', ' '.join((heading, description)), re.I)
+                if parsed['education'] and not start and not subheading:
+                    # Continuation (e.g. "GPA: 3.8") belongs to the previous degree.
+                    previous = parsed['education'][-1]
+                    continuation = '\n'.join(part for part in (heading, description) if part)
+                    previous['description'] = '\n'.join(
+                        part for part in (previous.get('description'), continuation) if part
+                    )
+                    if gpa_match and not previous.get('gpa'):
+                        previous['gpa'] = gpa_match.group(1)
+                    continue
+                parsed['education'].append({
+                    'degree': heading,
+                    'institution': subheading,
+                    'field_of_study': '',
+                    'location': str(entry.get('location') or '').strip(),
+                    'start_date': start,
+                    'end_date': end,
+                    'gpa': gpa_match.group(1) if gpa_match else '',
+                    'description': description,
+                })
+        elif section_type == 'certifications':
+            for entry in entries:
+                heading = str(entry.get('heading') or '').strip()
+                subheading = str(entry.get('subheading') or '').strip()
+                start, end, _ = _date_range_from_text(entry.get('dates'))
+                if not (heading or subheading):
+                    continue
+                parsed['certifications'].append({
+                    'name': heading or subheading,
+                    'issuing_organization': subheading if heading else '',
+                    'issue_date': start,
+                    'expiry_date': end,
+                    'credential_id': '',
+                    'credential_url': '',
+                })
+        elif section_type == 'projects':
+            for entry in entries:
+                heading = str(entry.get('heading') or '').strip()
+                subheading = str(entry.get('subheading') or '').strip()
+                description = _entry_description(entry)
+                if not any((heading, subheading, description)):
+                    continue
+                start, end, _ = _date_range_from_text(entry.get('dates'))
+                parsed['projects'].append({
+                    'name': heading or subheading or 'Project',
+                    'description': description or subheading or heading,
+                    'technologies_used': [],
+                    'start_date': start,
+                    'end_date': end,
+                    'project_url': '',
+                    'github_url': '',
+                })
+        elif section_type == 'awards':
+            for entry in entries:
+                heading = str(entry.get('heading') or '').strip()
+                subheading = str(entry.get('subheading') or '').strip()
+                start, _, _ = _date_range_from_text(entry.get('dates'))
+                description = _entry_description(entry)
+                if not any((heading, subheading, description)):
+                    continue
+                parsed['awards'].append({
+                    'title': heading or subheading,
+                    'issuer': subheading if heading else '',
+                    'date': start,
+                    'description': description,
+                })
+        elif section_type == 'languages':
+            parsed['languages'].extend(_extract_language_items(entries))
+        elif section_type in ('volunteer', 'volunteer_experience'):
+            for entry in entries:
+                heading = str(entry.get('heading') or '').strip()
+                subheading = str(entry.get('subheading') or '').strip()
+                start, end, is_current = _date_range_from_text(entry.get('dates'))
+                description = _entry_description(entry)
+                if not any((heading, subheading, description)):
+                    continue
+                parsed['volunteer_experience'].append({
+                    'role': heading,
+                    'organization': subheading,
+                    'start_date': start,
+                    'end_date': end,
+                    'is_current': is_current,
+                    'description': description,
+                })
+        elif section_type in ('memberships', 'professional_memberships'):
+            for entry in entries:
+                heading = str(entry.get('heading') or '').strip()
+                subheading = str(entry.get('subheading') or '').strip()
+                start, end, _ = _date_range_from_text(entry.get('dates'))
+                if not (heading or subheading):
+                    continue
+                parsed['professional_memberships'].append({
+                    'organization': heading or subheading,
+                    'role': subheading if heading else '',
+                    'start_date': start,
+                    'end_date': end,
+                })
+
+    summary = ' '.join(part for part in summary_parts if part).strip()
+    parsed['professional_summary']['summary'] = summary[:2500]
+    return parsed
+
+
+def _has_meaningful_value(value: Any) -> bool:
+    if value is None:
+        return False
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, dict):
+        return any(_has_meaningful_value(item) for item in value.values())
+    if isinstance(value, list):
+        return any(_has_meaningful_value(item) for item in value)
+    return True
+
+
 def _parse_with_gemini(extracted_text: str, max_attempts: int = 2) -> Optional[Dict[str, Any]]:
+    """Try Gemini parsing only. Returns None when unavailable or all attempts fail."""
     if genai is None:
-        from src.services.resume_intelligence.parser import parse_resume_text
-        content, metadata = parse_resume_text(extracted_text)
-        return {**content, **metadata}
+        return None
     api_key = os.getenv('GEMINI_API_KEY')
     if not api_key:
-        from src.services.resume_intelligence.parser import parse_resume_text
-        content, metadata = parse_resume_text(extracted_text)
-        return {**content, **metadata}
+        return None
 
     client = genai.Client(api_key=api_key)
 
     safe_text = _truncate_for_parse(extracted_text)
-    model_candidates = [
-        'gemini-2.5-flash-lite',
-        'gemini-2.0-flash-exp',
-        'gemini-1.5-flash',
-    ]
+    configured_model = os.getenv('GEMINI_MODEL')
+    model_candidates: List[str] = []
+    for candidate in (configured_model, 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'):
+        if candidate and candidate not in model_candidates:
+            model_candidates.append(candidate)
     last_error = ''
 
     prompt = f"""{GEMINI_SYSTEM_PROMPT}
@@ -486,6 +815,20 @@ CV TEXT:
         logger.warning("CV parse failed after Gemini retries: %s", last_error)
 
     return None
+
+
+def _parse_cv_profile(extracted_text: str, max_attempts: int = 2):
+    """Return (profile_parse_dict, parser_name, parser_metadata).
+
+    Tries Gemini when configured, then always falls back to the deterministic
+    parser so a successful text extraction never yields an empty review queue.
+    """
+    parsed = _parse_with_gemini(extracted_text, max_attempts=max_attempts)
+    if parsed:
+        return parsed, 'gemini', None
+    from src.services.resume_intelligence.parser import parse_resume_text
+    content, metadata = parse_resume_text(extracted_text)
+    return _resume_content_to_profile_parse(content), 'deterministic', metadata
 
 
 # ---------------------------------------------------------------------------
@@ -619,33 +962,120 @@ def _record_summary(section, item):
 
 
 def _existing_records(user):
-    """Existing profile records grouped by section for duplicate detection."""
+    """Existing profile records grouped by section, normalised to the same
+    extraction schema used by build_review_items/_new_record so duplicate
+    detection compares like with like."""
     return {
-        'work_experience': [exp.to_dict() for exp in user.work_experiences.all()],
-        'education': [edu.to_dict() for edu in user.educations.all()],
-        'certifications': [cert.to_dict() for cert in user.certifications.all()],
-        'projects': [project.to_dict() for project in user.projects.all()],
-        'awards': [award.to_dict() for award in user.awards.all()],
-        'languages': [language.to_dict() for language in user.languages.all()],
-        'volunteer_experience': [exp.to_dict() for exp in user.volunteer_experiences.all()],
-        'professional_memberships': [m.to_dict() for m in user.professional_memberships.all()],
+        'work_experience': [
+            {
+                'job_title': exp.get('job_title') or '',
+                'company': exp.get('company_name') or '',
+                'location': exp.get('company_location') or '',
+                'start_date': exp.get('start_date') or '',
+                'end_date': exp.get('end_date') or '',
+                'is_current': bool(exp.get('is_current')),
+                'description': exp.get('description') or '',
+            }
+            for exp in (row.to_dict() for row in user.work_experiences.all())
+        ],
+        'education': [
+            {
+                'degree': edu.get('degree_title') or edu.get('degree_type') or '',
+                'institution': edu.get('institution_name') or '',
+                'field_of_study': edu.get('field_of_study') or '',
+                'location': edu.get('institution_location') or '',
+                'start_date': edu.get('start_date') or '',
+                'end_date': edu.get('end_date') or edu.get('graduation_date') or '',
+                'gpa': edu.get('gpa'),
+                'description': edu.get('description') or '',
+            }
+            for edu in (row.to_dict() for row in user.educations.all())
+        ],
+        'certifications': [
+            {
+                'name': cert.get('name') or '',
+                'issuing_organization': cert.get('issuing_organization') or '',
+                'issue_date': cert.get('issue_date') or '',
+                'expiry_date': cert.get('expiry_date') or '',
+                'credential_id': cert.get('credential_id') or '',
+                'credential_url': cert.get('credential_url') or '',
+            }
+            for cert in (row.to_dict() for row in user.certifications.all())
+        ],
+        'projects': [
+            {
+                'name': project.get('name') or '',
+                'description': project.get('description') or '',
+                'technologies_used': project.get('technologies_used') or [],
+                'start_date': project.get('start_date') or '',
+                'end_date': project.get('end_date') or '',
+                'project_url': project.get('project_url') or '',
+                'github_url': project.get('github_url') or '',
+            }
+            for project in (row.to_dict() for row in user.projects.all())
+        ],
+        'awards': [
+            {
+                'title': award.get('title') or '',
+                'issuer': award.get('issuer') or '',
+                'date': award.get('date_received') or '',
+                'description': award.get('description') or '',
+            }
+            for award in (row.to_dict() for row in user.awards.all())
+        ],
+        'languages': [
+            {
+                'language': language.get('language') or '',
+                'proficiency': language.get('proficiency_level') or 'Intermediate',
+            }
+            for language in (row.to_dict() for row in user.languages.all())
+        ],
+        'volunteer_experience': [
+            {
+                'organization': exp.get('organization') or '',
+                'role': exp.get('role') or '',
+                'start_date': exp.get('start_date') or '',
+                'end_date': exp.get('end_date') or '',
+                'is_current': bool(exp.get('is_current')),
+                'description': exp.get('description') or '',
+            }
+            for exp in (row.to_dict() for row in user.volunteer_experiences.all())
+        ],
+        'professional_memberships': [
+            {
+                'organization': membership.get('organization_name') or '',
+                'role': membership.get('membership_type') or '',
+                'start_date': membership.get('start_date') or '',
+                'end_date': membership.get('end_date') or '',
+            }
+            for membership in (row.to_dict() for row in user.professional_memberships.all())
+        ],
     }
 
 
 def _record_fields(section, existing):
     """Fields worth comparing when deciding whether an extracted record differs."""
     mapping = {
-        'work_experience': ('start_date', 'end_date', 'description'),
-        'education': ('start_date', 'end_date', 'gpa', 'degree_title'),
+        'work_experience': ('start_date', 'end_date', 'description', 'location'),
+        'education': ('start_date', 'end_date', 'gpa', 'degree', 'field_of_study'),
         'certifications': ('issue_date', 'expiry_date', 'credential_id'),
         'projects': ('description', 'start_date', 'end_date'),
-        'awards': ('date_received', 'description'),
-        'languages': ('proficiency_level',),
+        'awards': ('date', 'description'),
+        'languages': ('proficiency',),
         'volunteer_experience': ('start_date', 'end_date', 'description'),
-        'professional_memberships': ('membership_type', 'start_date'),
+        'professional_memberships': ('role', 'start_date', 'end_date'),
     }
     fields = mapping.get(section, ())
     return {field: existing.get(field) for field in fields}
+
+
+def _comparable_value(value):
+    """Normalise dates like 2020-01 vs 2020-01-01 before equality checks."""
+    text = str(value or '').strip().lower()
+    match = re.match(r'^(\d{4})-(\d{2})', text)
+    if match:
+        return f'{match.group(1)}-{match.group(2)}'
+    return text
 
 
 _SCALAR_SPECS = (
@@ -680,12 +1110,19 @@ _RECORD_SECTIONS = (
 
 def build_review_items(user, parsed_profile):
     """Compare extracted data with the current profile, without writing anything."""
+    if not isinstance(parsed_profile, dict):
+        parsed_profile = {}
+    # Defensive: accept the resume-intelligence {header, sections} shape too.
+    if 'sections' in parsed_profile and 'personal_info' not in parsed_profile:
+        parsed_profile = _resume_content_to_profile_parse(parsed_profile)
     items = []
     profile = user.job_seeker_profile
     existing = _existing_records(user)
 
     for section, field, label, source in _SCALAR_SPECS:
-        block = parsed_profile.get(section) or {}
+        block = parsed_profile.get(section)
+        if not isinstance(block, dict):
+            continue
         value = str(block.get(field) or '').strip()
         if not value:
             continue
@@ -717,7 +1154,10 @@ def build_review_items(user, parsed_profile):
         })
 
     for section, field, label, target in _LIST_SPECS:
-        values = _to_list((parsed_profile.get(section) or {}).get(field))
+        block = parsed_profile.get(section)
+        if not isinstance(block, dict):
+            continue
+        values = _to_list(block.get(field))
         if not values:
             continue
         current_list = _json_array_or_empty(getattr(profile, target, None) if profile else None)
@@ -751,7 +1191,7 @@ def build_review_items(user, parsed_profile):
                     comparable = _record_fields(section, matched)
                     extracted_comparable = _record_fields(section, item)
                     same = all(
-                        not extracted_comparable[key] or str(extracted_comparable[key])[:10] == str(value)[:10]
+                        not extracted_comparable.get(key) or _comparable_value(extracted_comparable.get(key)) == _comparable_value(value)
                         for key, value in comparable.items() if value not in (None, '')
                     )
                     conflict = 'duplicate' if same else 'different'
@@ -897,7 +1337,12 @@ def _apply_cv_decisions(current_user, cv_import, body):
 
         value = decision.get('value', item.get('value'))
         if item['kind'] == 'record':
-            identity = _record_identity(item['section'], value if isinstance(value, dict) else {})
+            if not isinstance(value, dict):
+                item['decision'] = 'skip'
+                item['note'] = 'Skipped: extracted record could not be read.'
+                skipped.append(item_id)
+                continue
+            identity = _record_identity(item['section'], value)
             duplicate = any(
                 _record_identity(item['section'], record) == identity and any(identity)
                 for record in existing[item['section']]
@@ -915,7 +1360,7 @@ def _apply_cv_decisions(current_user, cv_import, body):
                 continue
             db.session.add(record)
             db.session.flush()
-            existing[item['section']].append(record.to_dict())
+            existing[item['section']].append(dict(value))
             provenance_rows.append(ProfileFieldProvenance(
                 user_id=current_user.id, cv_import_id=cv_import.id,
                 entity_type=item['section'], entity_id=record.id,
@@ -948,6 +1393,17 @@ def _apply_cv_decisions(current_user, cv_import, body):
                 skipped.append(item_id)
                 continue
             if section == 'personal_info':
+                if field == 'email':
+                    from src.models.user import User
+                    other_owner = User.query.filter(
+                        User.email == text_value,
+                        User.id != current_user.id,
+                    ).first()
+                    if other_owner:
+                        item['decision'] = 'skip'
+                        item['note'] = 'Skipped: this email already belongs to another account.'
+                        skipped.append(item_id)
+                        continue
                 setattr(current_user, field, text_value)
             else:
                 target = {
@@ -982,9 +1438,12 @@ def _apply_cv_decisions(current_user, cv_import, body):
     cv_import.review_items = json.dumps(items, ensure_ascii=False)
     cv_import.reviewed_at = datetime.utcnow()
     cv_import.applied_at = datetime.utcnow()
-    cv_import.status = 'applied' if not skipped and not rejected else (
-        'partially_applied' if applied else 'rejected'
-    )
+    if applied and not skipped and not rejected:
+        cv_import.status = 'applied'
+    elif applied:
+        cv_import.status = 'partially_applied'
+    else:
+        cv_import.status = 'rejected'
     cv_import.applied_summary = json.dumps({
         'applied': applied, 'skipped': skipped, 'rejected': rejected,
         'verified': False,
@@ -1043,13 +1502,17 @@ def cv_parse(current_user):
         if not extracted_text:
             return jsonify({'error': 'extracted_text is required.'}), 400
 
-        parsed_profile = _parse_with_gemini(extracted_text, max_attempts=2)
-        if not parsed_profile:
+        parsed_profile, provider, _parser_metadata = _parse_cv_profile(extracted_text, max_attempts=2)
+        if not parsed_profile or not _has_meaningful_value(parsed_profile):
             return jsonify({'error': 'Could not parse CV into valid profile JSON. Please review extracted text and try again.'}), 422
 
         return jsonify({
             'parsed_profile': parsed_profile,
-            'confidence_note': 'Extracted from CV via Gemini AI',
+            'parser': provider,
+            'confidence_note': (
+                'Extracted from CV via Gemini AI' if provider == 'gemini'
+                else 'Extracted with the deterministic parser. Review before applying.'
+            ),
         }), 200
     except RuntimeError as e:
         return jsonify({'error': str(e)}), 500
@@ -1484,22 +1947,24 @@ def create_cv_import(current_user):
             db.session.commit()
             return jsonify({'error': cv_import.error, 'import': cv_import.to_dict()}), 422
 
-        parsed = _parse_with_gemini(extracted_text, max_attempts=2)
-        provider = 'gemini' if parsed else 'manual-entry-required'
-        if not parsed:
-            # Keep the document and extracted text so the candidate can enter
-            # details manually instead of losing the upload.
-            parsed = {}
+        parsed, provider, parser_metadata = _parse_cv_profile(extracted_text, max_attempts=2)
         items = build_review_items(current_user, parsed)
         cv_import.extracted_text = extracted_text[:100000]
         cv_import.parsed_profile = json.dumps(parsed, ensure_ascii=False)
         cv_import.review_items = json.dumps(items, ensure_ascii=False)
+        provenance_confidence = 'derived-from-extracted-text'
+        if provider == 'deterministic' and isinstance(parser_metadata, dict):
+            provenance_confidence = parser_metadata.get('confidence', provenance_confidence)
         cv_import.provenance = json.dumps({
             'parser': provider,
-            'model': os.getenv('GEMINI_MODEL', 'gemini-2.5-flash') if parsed else None,
-            'confidence': 'derived-from-extracted-text',
+            'model': (
+                os.getenv('GEMINI_MODEL', 'gemini-2.5-flash') if provider == 'gemini'
+                else (parser_metadata or {}).get('parser_version') if isinstance(parser_metadata, dict) else None
+            ),
+            'confidence': provenance_confidence,
             'verified': False,
             'extracted_at': datetime.utcnow().isoformat(),
+            'review_item_count': len(items),
         }, ensure_ascii=False)
         db.session.add(cv_import)
         db.session.commit()
@@ -1578,6 +2043,10 @@ def apply_cv_import(current_user, import_id):
         return jsonify({'error': 'CV import not found.'}), 404
     if cv_import.status in ('applied', 'partially_applied'):
         return jsonify({'error': 'This import has already been applied.'}), 409
+    if not json_load(cv_import.review_items, []):
+        return jsonify({
+            'error': 'This CV import has no reviewable items to apply. Reject it and try a clearer CV, or edit your profile manually.'
+        }), 400
     body = request.get_json(silent=True) or {}
     decisions = body.get('decisions') or {}
     if not decisions and not body.get('approve_all'):
@@ -1602,6 +2071,8 @@ def reject_cv_import(current_user, import_id):
     cv_import = _own_import(current_user, import_id)
     if not cv_import:
         return jsonify({'error': 'CV import not found.'}), 404
+    if cv_import.status in ('applied', 'partially_applied'):
+        return jsonify({'error': 'This import has already been applied and cannot be rejected.'}), 409
     cv_import.status = 'rejected'
     cv_import.reviewed_at = datetime.utcnow()
     db.session.commit()

@@ -36,6 +36,24 @@ function parseSkills(value) {
   }
 }
 
+function formatCvValue(value) {
+  if (value === null || value === undefined || value === '') return '—';
+  if (Array.isArray(value)) {
+    const values = value.filter((item) => item !== null && item !== undefined && item !== '');
+    return values.length ? values.map((item) => formatCvValue(item)).join(', ') : '—';
+  }
+  if (typeof value === 'object') {
+    const entries = Object.entries(value).filter(([, item]) => (
+      item !== null && item !== undefined && item !== ''
+      && !(Array.isArray(item) && item.length === 0)
+    ));
+    return entries.length
+      ? entries.map(([key, item]) => `${key.replace(/_/g, ' ')}: ${formatCvValue(item)}`).join(' · ')
+      : '—';
+  }
+  return String(value);
+}
+
 function SmallList({ items, onRemove, renderItem }) {
   if (!items?.length) return <p className="text-sm text-[#5D6B7E]">None added yet.</p>;
   return (
@@ -155,9 +173,15 @@ export default function CareerProfile() {
     setCvBusy(true);
     try {
       const res = await api.createCvImport(cvFile);
-      setCvImport(res.import || res);
+      const nextImport = res.import || res;
+      setCvImport(nextImport);
       setDecisions({});
-      toast.success('CV analyzed. Review each item below before applying anything to your profile.');
+      const count = nextImport?.items?.length || 0;
+      if (count === 0) {
+        toast.warning('CV text was extracted, but no profile fields could be proposed. Check the extracted text below or try a clearer CV.');
+      } else {
+        toast.success(`CV analyzed: ${count} item${count === 1 ? '' : 's'} to review before applying anything to your profile.`);
+      }
     } catch (err) {
       toast.error(err.message || 'CV upload failed.');
     } finally {
@@ -169,14 +193,41 @@ export default function CareerProfile() {
     setDecisions((d) => ({ ...d, [id]: { action, value: cvImport?.items?.find((i) => i.id === id)?.value } }));
   };
 
+  const effectiveDecision = (item) => decisions[item.id]?.action || item.decision || 'skip';
+
+  const buildDecisions = () => (cvImport?.items || []).reduce((acc, item) => {
+    const decision = decisions[item.id];
+    acc[item.id] = {
+      action: decision?.action || item.decision || 'skip',
+      value: decision?.value !== undefined ? decision.value : item.value,
+    };
+    return acc;
+  }, {});
+
   const applyCv = async (approveAll) => {
     if (!cvImport) return;
+    if (!cvImport.items?.length) {
+      toast.error('No reviewable items to apply. Reject this import and try another CV.');
+      return;
+    }
     setCvBusy(true);
     try {
-      await api.applyCvImport(cvImport.id, approveAll ? { approveAll: true, confirmApproveAll: true } : { decisions });
-      toast.success('Selected CV items applied. Profile updated (extracted data is not verified).');
+      const payload = approveAll
+        ? { approveAll: true, confirmApproveAll: true }
+        : { decisions: buildDecisions() };
+      const res = await api.applyCvImport(cvImport.id, payload);
+      const appliedCount = res?.summary?.applied?.length ?? 0;
+      const skippedCount = res?.summary?.skipped?.length ?? 0;
+      if (appliedCount === 0) {
+        toast.info(`No items were applied${skippedCount ? ` (${skippedCount} skipped)` : ''}. Your profile was not changed.`);
+      } else {
+        toast.success(
+          `Applied ${appliedCount} item${appliedCount === 1 ? '' : 's'}${skippedCount ? `, skipped ${skippedCount}` : ''}. Profile updated (extracted data is not verified).`
+        );
+      }
       setCvImport(null);
       setCvFile(null);
+      setDecisions({});
       await load();
     } catch (err) {
       toast.error(err.message || 'Could not apply changes.');
@@ -192,6 +243,8 @@ export default function CareerProfile() {
       await api.rejectCvImport(cvImport.id);
       toast.info('CV import rejected.');
       setCvImport(null);
+      setCvFile(null);
+      setDecisions({});
     } catch (err) {
       toast.error(err.message || 'Could not reject.');
     } finally {
@@ -273,6 +326,8 @@ export default function CareerProfile() {
     }, {});
   }, [cvImport]);
 
+  const cvApprovedCount = (cvImport?.items || []).filter((item) => effectiveDecision(item) === 'approve').length;
+
   if (loading) return <div className="flex justify-center py-24"><Spinner label="Loading your career profile…" /></div>;
   if (error) return <ErrorState error={error} onRetry={load} />;
 
@@ -305,25 +360,48 @@ export default function CareerProfile() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-semibold text-[#0B1C3A]">Review items (provenance: {cvImport.provenance?.parser || 'unknown'}, not verified)</p>
               <div className="flex flex-wrap gap-2">
-                <button type="button" className="career-btn career-btn-primary career-btn-sm" onClick={() => applyCv(false)} disabled={cvBusy}>Apply approved</button>
-                <button type="button" className="career-btn career-btn-outline career-btn-sm" onClick={() => applyCv(true)} disabled={cvBusy}>Approve all & apply</button>
+                {(cvImport.items?.length || 0) > 0 && (
+                  <>
+                    <button type="button" className="career-btn career-btn-primary career-btn-sm" onClick={() => applyCv(false)} disabled={cvBusy || cvApprovedCount === 0}>
+                      Apply approved ({cvApprovedCount})
+                    </button>
+                    <button type="button" className="career-btn career-btn-outline career-btn-sm" onClick={() => applyCv(true)} disabled={cvBusy}>Approve all & apply</button>
+                  </>
+                )}
                 <button type="button" className="career-btn career-btn-outline career-btn-sm" onClick={rejectCv} disabled={cvBusy}><X size={14} />Reject import</button>
               </div>
             </div>
-            {Object.keys(itemsBySection).length === 0 && <p className="mt-3 text-sm text-[#5D6B7E]">No reviewable items detected.</p>}
+            {(cvImport.items?.length || 0) === 0 && (
+              <div className="mt-3 space-y-2 text-sm text-[#5D6B7E]">
+                <p>No reviewable profile fields were detected in this CV. Nothing was applied to your profile.</p>
+                {cvImport.extracted_text && (
+                  <details className="rounded border border-[#E3E1DC] bg-white p-3">
+                    <summary className="cursor-pointer text-xs font-semibold text-[#0B1C3A]">Show extracted text</summary>
+                    <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs text-[#33404F]">{cvImport.extracted_text}</pre>
+                  </details>
+                )}
+              </div>
+            )}
             {Object.entries(itemsBySection).map(([section, items]) => (
               <div key={section} className="mt-4">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-[#5D6B7E]">{section.replace(/_/g, ' ')}</h3>
                 <div className="mt-2 space-y-2">
                   {items.map((item) => {
-                    const current = decisions[item.id]?.action || item.decision || 'skip';
+                    const current = effectiveDecision(item);
                     return (
                       <div key={item.id} className="rounded-lg border border-[#E3E1DC] bg-white p-3">
                         <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <p className="text-sm font-medium text-[#0B1C3A]">{item.label || item.field || item.id}</p>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="text-sm font-medium text-[#0B1C3A]">{item.label || item.field || item.id}</p>
+                              {item.conflict !== 'none' && <span className="inline-block rounded bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">{item.conflict}</span>}
+                              {item.confidence && <span className="inline-block rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">confidence: {item.confidence}</span>}
+                            </div>
                             <p className="mt-1 text-xs text-[#5D6B7E]">{item.note}</p>
-                            {item.conflict !== 'none' && <span className="mt-1 inline-block rounded bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">{item.conflict}</span>}
+                            <p className="mt-2 whitespace-pre-wrap break-words text-xs text-[#0B1C3A]"><span className="font-semibold text-[#5D6B7E]">Proposed: </span>{formatCvValue(item.value)}</p>
+                            {item.existing !== null && item.existing !== undefined && formatCvValue(item.existing) !== '—' && (
+                              <p className="mt-1 whitespace-pre-wrap break-words text-xs text-[#5D6B7E]"><span className="font-semibold">Current: </span>{formatCvValue(item.existing)}</p>
+                            )}
                           </div>
                           <div className="flex gap-2">
                             {['approve', 'skip', 'reject'].map((act) => (

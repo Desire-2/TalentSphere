@@ -1224,83 +1224,11 @@ def duplicate_job(current_user, job_id):
         db.session.rollback()
         return jsonify({'error': 'Failed to duplicate job', 'details': str(e)}), 500
 
-@job_bp.route('/employer/applications', methods=['GET'])
-@token_required
-@role_required('employer', 'admin', 'external_admin')
-def get_employer_applications(current_user):
-    """Get all applications for jobs posted by the current employer/external admin"""
-    try:
-        page = request.args.get('page', 1, type=int)
-        per_page = min(request.args.get('per_page', 20, type=int), 100)
-        status = request.args.get('status')
-        job_id = request.args.get('job_id', type=int)
-        
-        # Optimize: Add eager loading to avoid N+1 queries
-        from src.models.application import Application
-        query = db.session.query(Application).options(
-            joinedload(Application.applicant),
-            joinedload(Application.job),
-            joinedload(Application.applicant).joinedload(Application.applicant.job_seeker_profile)
-        ).join(Job).filter(
-            Job.posted_by == current_user.id
-        )
-        
-        # Apply filters
-        if status:
-            query = query.filter(Application.status == status)
-        
-        if job_id:
-            query = query.filter(Application.job_id == job_id)
-        
-        # Order by creation date (newest first)
-        query = query.order_by(Application.created_at.desc())
-        
-        # Paginate
-        applications = query.paginate(page=page, per_page=per_page, error_out=False)
-        
-        # Format response
-        application_list = []
-        for application in applications.items:
-            app_data = application.to_dict(for_employer=True)
-            app_data['applicant'] = application.applicant.to_dict()
-            app_data['job'] = application.job.to_dict()
-            
-            # Add job seeker profile if available
-            if application.applicant.job_seeker_profile:
-                app_data['applicant_profile'] = application.applicant.job_seeker_profile.to_dict()
-            
-            application_list.append(app_data)
-        
-        # Optimize: Use aggregation for statistics instead of separate COUNT queries
-        from sqlalchemy import func
-        stats = db.session.query(
-            func.count(Application.id).label('total'),
-            func.sum((Application.status == 'submitted').cast(db.Integer)).label('new')
-        ).join(Job).filter(
-            Job.posted_by == current_user.id
-        ).first()
-        
-        total_applications = stats.total or 0
-        new_applications = stats.new or 0
-        
-        return jsonify({
-            'applications': application_list,
-            'pagination': {
-                'page': page,
-                'per_page': per_page,
-                'total': applications.total,
-                'pages': applications.pages,
-                'has_next': applications.has_next,
-                'has_prev': applications.has_prev
-            },
-            'summary': {
-                'total_applications': total_applications,
-                'new_applications': new_applications
-            }
-        }), 200
-        
-    except Exception as e:
-        return jsonify({'error': 'Failed to get applications', 'details': str(e)}), 500
+# NOTE: /employer/applications is handled by employer_bp.get_employer_applications
+# (richer filtering + single canonical implementation). The duplicate that lived
+# here was removed because it shadowed the canonical handler and used an invalid
+# chained joinedload (Application.applicant.job_seeker_profile instead of the
+# related model attribute User.job_seeker_profile), which caused 500s.
 
 @job_bp.route('/my-jobs', methods=['GET'])
 @token_required

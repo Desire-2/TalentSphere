@@ -1,6 +1,7 @@
 from flask import Blueprint, request, jsonify
 from datetime import datetime, timedelta
 from sqlalchemy import or_, and_, desc, func
+from sqlalchemy.orm import joinedload
 
 from src.models.user import db, User
 from src.models.job import Job, JobCategory
@@ -171,7 +172,7 @@ def get_employer_dashboard_stats(current_user):
 
 @employer_bp.route('/employer/applications', methods=['GET'])
 @token_required
-@role_required('employer', 'admin')
+@role_required('employer', 'admin', 'external_admin')
 def get_employer_applications(current_user):
     """Get all applications for jobs posted by the current employer with enhanced filtering"""
     try:
@@ -185,13 +186,14 @@ def get_employer_applications(current_user):
         sort_order = request.args.get('sort_order', 'desc')
         
         # Base query - get applications for jobs posted by current user
+        # Eager-load applicant/job/profile to avoid N+1 and keep responses consistent.
+        query = db.session.query(Application).options(
+            joinedload(Application.applicant).joinedload(User.job_seeker_profile),
+            joinedload(Application.job),
+        ).join(Job)
+
         if current_user.role == 'employer':
-            query = db.session.query(Application).join(Job).filter(
-                Job.posted_by == current_user.id
-            )
-        else:
-            # Admin can see all applications
-            query = db.session.query(Application).join(Job)
+            query = query.filter(Job.posted_by == current_user.id)
         
         # Apply filters
         if status and status != 'all':
@@ -224,7 +226,9 @@ def get_employer_applications(current_user):
         elif sort_by == 'job_title':
             order_col = Job.title
         elif sort_by == 'applicant_name':
-            query = query.join(User, Application.applicant_id == User.id)
+            # Avoid duplicate joins when search already joined User.
+            if not search:
+                query = query.join(User, Application.applicant_id == User.id)
             order_col = User.first_name
         else:
             order_col = Application.created_at
@@ -241,13 +245,13 @@ def get_employer_applications(current_user):
         application_list = []
         for application in applications.items:
             app_data = application.to_dict(for_employer=True)
-            app_data['applicant'] = application.applicant.to_dict()
-            app_data['job'] = application.job.to_dict()
-            
+            app_data['applicant'] = application.applicant.to_dict() if application.applicant else None
+            app_data['job'] = application.job.to_dict() if application.job else None
+
             # Add job seeker profile if available
-            if application.applicant.job_seeker_profile:
+            if application.applicant and application.applicant.job_seeker_profile:
                 app_data['applicant_profile'] = application.applicant.job_seeker_profile.to_dict()
-            
+
             application_list.append(app_data)
         
         # Get summary statistics
@@ -285,7 +289,7 @@ def get_employer_applications(current_user):
 
 @employer_bp.route('/employer/applications/bulk-action', methods=['POST'])
 @token_required
-@role_required('employer', 'admin')
+@role_required('employer', 'admin', 'external_admin')
 def bulk_application_action(current_user):
     """Perform bulk actions on applications"""
     try:

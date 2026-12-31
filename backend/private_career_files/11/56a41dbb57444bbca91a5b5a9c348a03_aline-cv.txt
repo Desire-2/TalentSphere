@@ -1,0 +1,21 @@
+Aline Mukamana
+Backend Software Engineer
+aline@example.com | +250788000000 | Kigali, Rwanda
+
+PROFESSIONAL SUMMARY
+Backend engineer with 5 years of experience designing Python services,
+PostgreSQL schemas and Docker-based deployments for education platforms.
+
+WORK EXPERIENCE
+Backend Software Engineer — Umutara Labs (Jan 2021 - Present)
+- Built Flask REST APIs in Python with PostgreSQL, reducing response time by 30%.
+- Containerised services with Docker and automated deployment pipelines.
+
+EDUCATION
+BSc Computer Science, University of Rwanda (2016 - 2020)
+
+TECHNICAL SKILLS
+Python, Flask, PostgreSQL, Docker, Git, REST APIs, SQL
+
+SOFT SKILLS
+Communication, Teamwork, Problem solving

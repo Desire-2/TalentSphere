@@ -436,11 +436,14 @@ def _extract_text_from_image(file_storage) -> Dict[str, Any]:
 
 def _parse_with_gemini(extracted_text: str, max_attempts: int = 2) -> Optional[Dict[str, Any]]:
     if genai is None:
-        raise RuntimeError('Gemini SDK is not available on the server.')
-
+        from src.services.resume_intelligence.parser import parse_resume_text
+        content, metadata = parse_resume_text(extracted_text)
+        return {**content, **metadata}
     api_key = os.getenv('GEMINI_API_KEY')
     if not api_key:
-        raise RuntimeError('GEMINI_API_KEY is not configured.')
+        from src.services.resume_intelligence.parser import parse_resume_text
+        content, metadata = parse_resume_text(extracted_text)
+        return {**content, **metadata}
 
     client = genai.Client(api_key=api_key)
 

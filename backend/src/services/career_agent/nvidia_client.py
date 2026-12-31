@@ -89,7 +89,7 @@ class NvidiaClient:
     # multimodal model for image extraction, but use NVIDIA's faster text
     # endpoint for the many CV/matching calls so one busy vision endpoint does
     # not take down the whole generation pipeline.
-    default_model = "qwen/qwen4-35b-a3b"
+    default_model = "nvidia/nemotron-3.5-lightning-30b-a3b"
     default_vision_model = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
     default_reasoning_budget = 2048
     # Bounded token caps keep the streaming pipeline responsive. NVIDIA's

@@ -15,7 +15,9 @@ model that ignores instructions still yields a safe, honest draft.
 
 from __future__ import annotations
 
+import os
 import re
+import time
 from typing import Any, Dict, List, Optional
 
 from src.models.job import (
@@ -34,6 +36,77 @@ from src.services.opportunity_service import (
 # must tell the model to emit them at the top level.
 _SHARED_TOP_FIELDS = {'employment_type', 'experience_level', 'deadline'}
 _SOURCE_KINDS = ('text', 'url', 'document')
+
+# Extraction sits behind a synchronous HTTP request and Gunicorn's 120s worker
+# timeout. Keep the whole AI attempt (including provider fallbacks) well below
+# that so the rules-based draft is always returned instead of a gateway timeout.
+_DEFAULT_AI_BUDGET_SECONDS = 45.0
+_NVIDIA_TIMEOUT_CAP_SECONDS = 25.0
+_CVAPI_TIMEOUT_CAP_SECONDS = 15.0
+
+
+def _env_float(name: str, default: float, *, minimum: float = 1.0) -> float:
+    raw = os.getenv(name)
+    try:
+        value = float(raw) if raw not in (None, '') else default
+    except (TypeError, ValueError):
+        value = default
+    return max(minimum, value)
+
+
+def _extract_with_nvidia(prompt: str, timeout: float) -> Optional[Dict[str, Any]]:
+    """Try the shared NVIDIA gateway first: it is fast and used elsewhere."""
+    try:
+        from src.services.career_agent.nvidia_client import NvidiaClient
+
+        client = NvidiaClient(timeout=max(1, int(timeout)))
+        if not client.configured:
+            return None
+        result = client.complete_structured(
+            prompt,
+            temperature=0.1,
+            max_tokens=4096,
+            retries=0,
+            timeout=timeout,
+        )
+        data = getattr(result, 'data', None)
+        return data if isinstance(data, dict) and data else None
+    except Exception:
+        return None
+
+
+def _extract_with_cvapi(prompt: str, deadline: float) -> Optional[Dict[str, Any]]:
+    """Bounded OpenRouter/Gemini fallback for deployments without NVIDIA."""
+    from src.services.ai_json import parse_ai_json
+
+    attempts = (
+        {'temperature': 0.1, 'max_tokens': 4096, 'json_mode': True},
+        {'temperature': 0.0, 'max_tokens': 4096, 'json_mode': False},
+    )
+    for options in attempts:
+        remaining = deadline - time.monotonic()
+        if remaining <= 2:
+            break
+        try:
+            from src.services.cv.api_client import CVAPIClient
+
+            client = CVAPIClient()
+            # Local and test clients may not expose the attribute; the shared
+            # client applies it to outbound HTTP calls when present.
+            if hasattr(client, 'request_timeout'):
+                client.request_timeout = min(_CVAPI_TIMEOUT_CAP_SECONDS, remaining)
+            response_text = client.make_request_with_retry(
+                prompt,
+                max_retries=1,
+                **options,
+            )
+            data = parse_ai_json(response_text)
+            if data:
+                return data
+        except Exception:
+            # Both providers may be down or timed out; keep trying within budget.
+            continue
+    return None
 
 
 def _describe_field(field: str) -> str:
@@ -509,10 +582,10 @@ def extract_opportunity_draft(
 ) -> Dict[str, Any]:
     """Return a reviewable draft from untrusted text.
 
-    A reasoning-capable free model can spend its whole token budget thinking and
-    return empty or truncated JSON. We request JSON with a larger budget, parse
-    defensively, retry once without JSON mode, and finally fall back to a
-    conservative rules-based draft instead of failing the user's upload.
+    The shared NVIDIA gateway is tried first with a short deadline. If it is not
+    configured or fails, OpenRouter/Gemini get the remaining time budget. Every
+    provider attempt is bounded so a slow free model cannot outlive the request
+    worker; when all AI paths fail, a conservative rules-based draft is returned.
     """
     text = (raw_text or '').strip()
     if len(text) < 20:
@@ -520,37 +593,32 @@ def extract_opportunity_draft(
     if opportunity_type and opportunity_type not in (set(OPPORTUNITY_TYPES) | {'scholarship'}):
         raise ValueError('Unknown opportunity type.')
 
-    from src.services.ai_json import parse_ai_json
-
     prompt = build_opportunity_draft_prompt(
         text,
         source_url=source_url,
         opportunity_type=opportunity_type,
         focus_fields=focus_fields,
     )
-    attempts = (
-        {'temperature': 0.1, 'max_tokens': 8192, 'json_mode': True},
-        {'temperature': 0.0, 'max_tokens': 8192, 'json_mode': False},
-    )
-    for options in attempts:
-        try:
-            from src.services.cv.api_client import CVAPIClient
+    budget = _env_float('OPPORTUNITY_AI_BUDGET_SECONDS', _DEFAULT_AI_BUDGET_SECONDS)
+    deadline = time.monotonic() + budget
 
-            client = CVAPIClient()
-            response_text = client.make_request_with_retry(
-                prompt, max_retries=2,
-                temperature=options['temperature'],
-                max_tokens=options['max_tokens'],
-                json_mode=options['json_mode'],
+    remaining = deadline - time.monotonic()
+    if remaining > 2:
+        data = _extract_with_nvidia(
+            prompt,
+            timeout=min(_NVIDIA_TIMEOUT_CAP_SECONDS, remaining),
+        )
+        if data:
+            return _normalise_draft(
+                {**data, 'extraction_method': 'ai'},
+                requested_type=opportunity_type,
             )
-            data = parse_ai_json(response_text)
-            if data:
-                return _normalise_draft(
-                    {**data, 'extraction_method': 'ai'},
-                    requested_type=opportunity_type,
-                )
-        except Exception:
-            # Both providers may be down; the rules-based draft still works.
-            continue
+
+    data = _extract_with_cvapi(prompt, deadline)
+    if data:
+        return _normalise_draft(
+            {**data, 'extraction_method': 'ai'},
+            requested_type=opportunity_type,
+        )
 
     return _deterministic_draft(text, source_url, opportunity_type=opportunity_type)

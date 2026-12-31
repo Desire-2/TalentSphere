@@ -260,6 +260,7 @@ def test_draft_carries_provenance_followups_and_warnings(monkeypatch):
         def make_request_with_retry(self, prompt, **kwargs):
             return response
 
+    monkeypatch.setattr(ai_service, '_extract_with_nvidia', lambda *args, **kwargs: None)
     monkeypatch.setattr(api_client_module, 'CVAPIClient', FakeClient)
 
     draft = ai_service.extract_opportunity_draft(
@@ -284,6 +285,7 @@ def test_fallback_stays_category_aware_and_honest(monkeypatch):
         def make_request_with_retry(self, prompt, **kwargs):
             return ''
 
+    monkeypatch.setattr(ai_service, '_extract_with_nvidia', lambda *args, **kwargs: None)
     monkeypatch.setattr(api_client_module, 'CVAPIClient', FakeClient)
 
     draft = ai_service.extract_opportunity_draft(

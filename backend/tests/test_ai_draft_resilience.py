@@ -52,6 +52,7 @@ def test_extract_opportunity_draft_retries_and_recovers_truncated_json(monkeypat
             return responses.pop(0)
 
     client = FakeClient()
+    monkeypatch.setattr(ai_service, '_extract_with_nvidia', lambda *args, **kwargs: None)
     monkeypatch.setattr(api_client_module, 'CVAPIClient', lambda: client)
 
     draft = ai_service.extract_opportunity_draft(TEXT)
@@ -65,12 +66,57 @@ def test_extract_opportunity_draft_retries_and_recovers_truncated_json(monkeypat
     assert client.calls[1]['json_mode'] is False
 
 
+def test_extract_opportunity_draft_prefers_fast_nvidia_provider(monkeypatch):
+    """The fast shared provider is used directly and skips slow HTTP fallbacks."""
+    class FailIfCalled:
+        def __init__(self):
+            raise AssertionError('CVAPI fallback should not run when NVIDIA succeeds')
+
+    monkeypatch.setattr(
+        ai_service,
+        '_extract_with_nvidia',
+        lambda prompt, timeout: {
+            'opportunity_type': 'internship',
+            'title': 'Design Intern',
+            'details': {'duration_months': 8},
+        },
+    )
+    monkeypatch.setattr(api_client_module, 'CVAPIClient', FailIfCalled)
+
+    draft = ai_service.extract_opportunity_draft(TEXT)
+    assert draft['extraction_method'] == 'ai'
+    assert draft['title'] == 'Design Intern'
+    assert draft['details']['duration_months'] == 8
+
+
+def test_extract_opportunity_draft_caps_fallback_transport_timeout(monkeypatch):
+    """Slow OpenRouter requests cannot outlive the request worker's budget."""
+    class FakeClient:
+        def __init__(self):
+            self.request_timeout = 60
+            self.calls = []
+
+        def make_request_with_retry(self, prompt, **kwargs):
+            self.calls.append(kwargs)
+            return ''
+
+    client = FakeClient()
+    monkeypatch.setattr(ai_service, '_extract_with_nvidia', lambda *args, **kwargs: None)
+    monkeypatch.setattr(api_client_module, 'CVAPIClient', lambda: client)
+
+    draft = ai_service.extract_opportunity_draft(TEXT)
+    assert draft['extraction_method'] == 'fallback'
+    assert client.request_timeout <= ai_service._CVAPI_TIMEOUT_CAP_SECONDS
+    assert len(client.calls) == 2
+
+
 def test_extract_opportunity_draft_falls_back_without_inventing_facts(monkeypatch):
     """Empty/unparseable AI output yields an honest, reviewable rules-based draft."""
     class FakeClient:
         def make_request_with_retry(self, prompt, **kwargs):
             return ''
 
+    monkeypatch.setattr(ai_service, '_extract_with_nvidia', lambda *args, **kwargs: None)
     monkeypatch.setattr(api_client_module, 'CVAPIClient', FakeClient)
 
     draft = ai_service.extract_opportunity_draft(TEXT)
@@ -93,6 +139,7 @@ def test_fallback_does_not_guess_missing_facts(monkeypatch):
         def make_request_with_retry(self, prompt, **kwargs):
             return 'not json at all'
 
+    monkeypatch.setattr(ai_service, '_extract_with_nvidia', lambda *args, **kwargs: None)
     monkeypatch.setattr(api_client_module, 'CVAPIClient', FakeClient)
 
     draft = ai_service.extract_opportunity_draft(
@@ -164,6 +211,7 @@ def test_normalise_promotes_top_level_category_fields(monkeypatch):
                 '"funding_amount": 50000, "funding_currency": "USD", "details": {}}'
             )
 
+    monkeypatch.setattr(ai_service, '_extract_with_nvidia', lambda *args, **kwargs: None)
     monkeypatch.setattr(api_client_module, 'CVAPIClient', FakeClient)
 
     draft = ai_service.extract_opportunity_draft('Climate research funding call in Rwanda for 12 months.')

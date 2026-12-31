@@ -137,6 +137,9 @@ const DEFAULT_EMPLOYMENT_BY_TYPE = {
 
 const SCHOLARSHIP_KIND = 'scholarship';
 
+const ALLOWED_SOURCE_EXTENSIONS = ['.pdf', '.docx', '.png', '.jpg', '.jpeg', '.tif', '.tiff', '.webp', '.bmp'];
+const MAX_SOURCE_FILE_BYTES = 10 * 1024 * 1024;
+
 /* Sections may be re-extracted from the source; these paths belong to the
    shared record rather than to a category, so re-reading them adds nothing. */
 const REGENERATABLE_PATHS = new Set([
@@ -958,6 +961,37 @@ export default function AIOpportunityComposer() {
     toast.success(`Accepted ${pending.length} suggestion${pending.length > 1 ? 's' : ''}.`);
   };
 
+  const handleDocumentChange = (event) => {
+    const input = event.target;
+    const file = input.files?.[0] || null;
+    if (!file) {
+      setDocumentFile(null);
+      return;
+    }
+    const name = file.name || '';
+    const extension = name.includes('.') ? name.slice(name.lastIndexOf('.')).toLowerCase() : '';
+    if (!ALLOWED_SOURCE_EXTENSIONS.includes(extension)) {
+      setDocumentFile(null);
+      input.value = '';
+      setError('Unsupported file format. Use PDF, DOCX, PNG, JPG, JPEG, TIFF, WEBP or BMP.');
+      return;
+    }
+    if (file.size === 0) {
+      setDocumentFile(null);
+      input.value = '';
+      setError('The selected document is empty.');
+      return;
+    }
+    if (file.size > MAX_SOURCE_FILE_BYTES) {
+      setDocumentFile(null);
+      input.value = '';
+      setError('The selected document exceeds the 10 MB limit.');
+      return;
+    }
+    setError('');
+    setDocumentFile(file);
+  };
+
   const regenerateSection = async (group) => {
     if (!draft || regenerating) return;
     const focus = group.paths
@@ -967,15 +1001,38 @@ export default function AIOpportunityComposer() {
       toast.info('This section has no re-extractable fields.');
       return;
     }
+    if (!sourceText.trim() && !fetchUrl.trim() && !documentFile) {
+      toast.error('Add the original text, URL or document again to re-extract this section.');
+      return;
+    }
+    // Keep the category context even before the reviewer has applied the
+    // AI-suggested type: otherwise re-extracting category fields loses schema focus.
+    const requestedType = form.opportunity_type || draft.opportunity_type || '';
+    setError('');
     setRegenerating(true);
     try {
-      const payload = { text: sourceText, url: fetchUrl, source_url: sourceUrl, focus_fields: focus };
-      if (form.opportunity_type) payload.opportunity_type = form.opportunity_type;
+      let payload;
+      if (documentFile) {
+        payload = new FormData();
+        payload.append('document', documentFile);
+        if (sourceText.trim()) payload.append('text', sourceText);
+        if (fetchUrl.trim()) payload.append('url', fetchUrl);
+        if (sourceUrl.trim()) payload.append('source_url', sourceUrl);
+        if (requestedType) payload.append('opportunity_type', requestedType);
+        payload.append('focus_fields', focus.join(','));
+      } else {
+        payload = { text: sourceText, url: fetchUrl, source_url: sourceUrl, focus_fields: focus };
+        if (requestedType) payload.opportunity_type = requestedType;
+      }
       const result = await careerApi.aiDraftOpportunity(payload);
       if (result?.draft) {
         setDraft(result.draft);
         setExtraction(result.extraction || null);
-        toast.success(`Re-extracted ${focus.length} field${focus.length > 1 ? 's' : ''} from the source.`);
+        if (result.extraction?.method === 'fallback') {
+          toast.warning('AI was unavailable — this section was re-read with basic rules. Check every value.');
+        } else {
+          toast.success(`Re-extracted ${focus.length} field${focus.length > 1 ? 's' : ''} from the source.`);
+        }
       } else {
         toast.warning('The AI returned nothing new for this section. Your form was not changed.');
       }
@@ -1198,7 +1255,7 @@ export default function AIOpportunityComposer() {
                 type="file"
                 accept=".pdf,.docx,.png,.jpg,.jpeg,.tif,.tiff,.webp,.bmp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*"
                 className="career-input file:mr-3 file:rounded-lg file:border-0 file:bg-[#E8EDF5] file:px-3 file:py-1 file:text-[#0B1C3A]"
-                onChange={(event) => setDocumentFile(event.target.files?.[0] || null)}
+                onChange={handleDocumentChange}
               />
               <p className="career-help">
                 {documentFile

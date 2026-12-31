@@ -33,6 +33,9 @@ class CVAPIClient:
         self._site_name = os.getenv('SITE_NAME', 'TalentSphere')
         self._last_request_time = 0
         self._min_request_interval = 3  # 3 seconds between requests
+        # Outbound HTTP deadline in seconds. Callers that sit behind a strict
+        # request timeout (e.g. opportunity draft extraction) can lower this.
+        self.request_timeout = 60
         
         # API provider tracking
         self._current_provider = 'openrouter'
@@ -127,10 +130,11 @@ class CVAPIClient:
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
 
-        response = requests.post(url, headers=headers, json=payload, timeout=60)
+        timeout = getattr(self, 'request_timeout', 60)
+        response = requests.post(url, headers=headers, json=payload, timeout=timeout)
         if response.status_code == 400 and json_mode:
             payload.pop("response_format", None)
-            response = requests.post(url, headers=headers, json=payload, timeout=60)
+            response = requests.post(url, headers=headers, json=payload, timeout=timeout)
         response.raise_for_status()
         result = response.json()
 

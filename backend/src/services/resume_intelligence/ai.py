@@ -6,6 +6,10 @@ Design rules:
   back silently to deterministic output and are logged for observability.
 - Calls go through the shared NvidiaClient gateway and are recorded in the
   existing CareerAIUsageLog table.
+- NVIDIA model routing is configured in ``backend.src.config.resume_intelligence``
+  via ``RI_NVIDIA_MODELS``.  The primary chat model is ``default_model`` in
+  ``NvidiaClient``; the decision model uses the ``/v1/systemone`` endpoint
+  (documented in the config) for structured approval prompts.
 """
 
 from __future__ import annotations

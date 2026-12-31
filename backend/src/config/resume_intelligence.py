@@ -30,6 +30,31 @@ RI_FREE_LIMITS = {
     "cover_letter": 3,
 }
 
+# NVIDIA model routing — primary default with explicit fallbacks.
+# The NvidiaClient (ai.py) will attempt these models in order; if the primary
+# is unavailable or returns an error, it falls through to the next model in the
+# list.  All other models not listed here are handled by the client's existing
+# default model logic.
+RI_NVIDIA_MODELS = (
+    # Decision model — used for structured approval/review prompts
+    # (e.g. "safe_to_run" checks).  Transport: NVIDIA /v1/systemone endpoint.
+    {
+        "key": "decision",
+        "model": "nvidia/nemotron-3.5-decision-8b",
+        "endpoint": "https://integrate.api.nvidia.com/v1/systemone",
+        "description": "Nemotron 3.5 Decision 8B for deterministic yes/no decisions.",
+    },
+    # Chat / completion model — the main NVIDIA text generation path used by
+    # the Resume Intelligence AI enrichment (cover letters, optimization
+    # suggestions, guidance, etc.).  Transport: NVIDIA /v1/chat/completions.
+    {
+        "key": "chat",
+        "model": "qwen/qwen4-35b-a3b",
+        "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+        "description": "Qwen4 35B A3B as the primary NVIDIA chat completion model.",
+    },
+)
+
 # Builder templates are ATS-friendly single-column designs mapped onto the
 # existing Career Studio template registry so PDF/DOCX rendering stays in one
 # place.

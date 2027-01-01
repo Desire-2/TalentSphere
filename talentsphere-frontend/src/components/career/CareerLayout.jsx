@@ -330,15 +330,27 @@ export default function CareerLayout({ forcePublic = false }) {
     }
   }, [sidebarCollapsed]);
 
-  // Auto-collapse sidebar on large screens when user authenticates
+  // Mobile navigation dialog: lock body scroll, close on Escape, and close
+  // when the viewport grows past the desktop breakpoint.
   useEffect(() => {
-    if (isAuthenticated && !forcePublic) {
-      const media = window.matchMedia('(min-width: 1024px)');
-      if (media.matches) {
-        setSidebarCollapsed(true);
-      }
-    }
-  }, [isAuthenticated, forcePublic]);
+    if (!mobileOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setMobileOpen(false);
+    };
+    const media = window.matchMedia('(min-width: 1024px)');
+    const handleBreakpoint = (event) => {
+      if (event.matches) setMobileOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    media.addEventListener('change', handleBreakpoint);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+      media.removeEventListener('change', handleBreakpoint);
+    };
+  }, [mobileOpen]);
 
   // Session validation for privileged roles (hook handles unauthenticated case internally)
   useSessionManager({
@@ -382,7 +394,7 @@ export default function CareerLayout({ forcePublic = false }) {
           <div className="career-shell flex h-16 items-center justify-between gap-4">
             <BrandLogo />
             <nav className="flex items-center gap-2" aria-label="Public navigation">
-              <Link to="/" className="career-btn career-btn-ghost career-btn-sm hidden sm:inline-flex">
+              <Link to="/" className="career-btn career-btn-ghost career-btn-sm career-header-desktop-only">
                 Home
               </Link>
               <Link to="/discover" className="career-btn career-btn-ghost career-btn-sm">
@@ -491,7 +503,7 @@ export default function CareerLayout({ forcePublic = false }) {
             <div className="flex min-w-0 items-center gap-2">
               <button
                 type="button"
-                className="career-btn career-btn-ghost career-btn-sm !px-2.5 lg:hidden"
+                className="career-btn career-btn-ghost career-btn-sm career-header-menu-btn !px-2.5"
                 onClick={() => setMobileOpen(true)}
                 aria-label="Open navigation"
                 aria-controls="career-mobile-sidebar"
@@ -501,7 +513,7 @@ export default function CareerLayout({ forcePublic = false }) {
               </button>
               <button
                 type="button"
-                className="career-btn career-btn-outline career-btn-sm hidden !px-2.5 lg:inline-flex"
+                className="career-btn career-btn-outline career-btn-sm career-header-panel-btn !px-2.5"
                 onClick={() => setSidebarCollapsed((value) => !value)}
                 aria-label={sidebarCollapsed ? 'Expand navigation sidebar' : 'Collapse navigation sidebar'}
                 aria-controls="career-desktop-sidebar"
@@ -517,7 +529,7 @@ export default function CareerLayout({ forcePublic = false }) {
                 <>
                   <Link
                     to="/discover"
-                    className="career-btn career-btn-ghost career-btn-sm hidden sm:inline-flex"
+                    className="career-btn career-btn-ghost career-btn-sm career-header-desktop-only"
                     aria-label="View public directory"
                   >
                     <Search size={17} />
@@ -542,14 +554,14 @@ export default function CareerLayout({ forcePublic = false }) {
                 <>
                   <Link
                     to="/discover"
-                    className="career-btn career-btn-ghost career-btn-sm hidden sm:inline-flex"
+                    className="career-btn career-btn-ghost career-btn-sm career-header-desktop-only"
                     aria-label="View public directory"
                   >
                     <Search size={17} />
                   </Link>
                   <Link
                     to="/admin/reports"
-                    className="career-btn career-btn-ghost career-btn-sm hidden sm:inline-flex"
+                    className="career-btn career-btn-ghost career-btn-sm career-header-desktop-only"
                   >
                     <Bell size={16} />
                     <span className="hidden lg:inline">Reports</span>
@@ -567,7 +579,7 @@ export default function CareerLayout({ forcePublic = false }) {
                 <>
                   <Link
                     to="/discover"
-                    className="career-btn career-btn-ghost career-btn-sm hidden sm:inline-flex"
+                    className="career-btn career-btn-ghost career-btn-sm career-header-desktop-only"
                     aria-label="View public directory"
                   >
                     <Search size={17} />
@@ -585,7 +597,7 @@ export default function CareerLayout({ forcePublic = false }) {
                 <>
                   <Link
                     to="/discover"
-                    className="career-btn career-btn-ghost career-btn-sm hidden sm:inline-flex"
+                    className="career-btn career-btn-ghost career-btn-sm career-header-desktop-only"
                     aria-label="Search opportunities"
                   >
                     <Search size={17} />

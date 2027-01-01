@@ -146,6 +146,7 @@
   color: #D7E1EE;
 }
 .career-nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -170,6 +171,24 @@
 }
 .career-sidebar-desktop.is-collapsed {
   width: 84px;
+}
+.career-sidebar-mobile {
+  width: 280px;
+  max-width: 85vw;
+}
+/* Header navigation controls. `.career-btn` declares `display: inline-flex`
+   outside any cascade layer, which outranks Tailwind's layered `hidden`,
+   `sm:inline-flex` and `lg:hidden` utilities — so the responsive show/hide
+   for these controls is defined here (unlayered, later in the file) instead. */
+.career-header-menu-btn { display: inline-flex; }
+.career-header-panel-btn { display: none; }
+.career-header-desktop-only { display: none; }
+@media (min-width: 640px) {
+  .career-header-desktop-only { display: inline-flex; }
+}
+@media (min-width: 1024px) {
+  .career-header-menu-btn { display: none; }
+  .career-header-panel-btn { display: inline-flex; }
 }
 .career-workspace {
   transition: padding-left .2s ease;

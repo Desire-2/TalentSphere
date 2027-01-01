@@ -5,6 +5,8 @@ import {
   Clock3, ExternalLink, FileText, Flag, MapPin, MessageSquareText, PenLine, Send, Wallet,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {
   APPLICATION_STATUS_LABELS, careerApi, deadlineLabel, formatDate,
 } from '../../services/career';
@@ -734,8 +736,10 @@ export default function OpportunityDetail() {
               <p className="mt-5 text-[17px] font-medium leading-8 text-[#2D3847]">{item.summary}</p>
             )}
             {paragraphs.length > 0 ? (
-              <div className={`${item.summary ? 'mt-4' : 'mt-5'} space-y-4 text-[16px] leading-8 text-[#384454]`}>
-                {paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+              <div className={`${item.summary ? 'mt-4' : 'mt-5'} career-prose`}>
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                  {item.description}
+                </ReactMarkdown>
               </div>
             ) : !item.summary && (
               <p className="mt-5 text-[15px] leading-7 text-[#5D6B7E]">No description was provided for this opportunity.</p>

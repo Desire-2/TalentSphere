@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -16,6 +16,9 @@ import {
   Menu,
   MessageSquareText,
   Megaphone,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ScanSearch,
   Search,
   Settings,
   ShieldCheck,
@@ -110,12 +113,31 @@ const EXTERNAL_ADMIN_NAVIGATION = [
   { to: '/external-admin/settings', label: 'Settings', icon: Settings },
 ];
 
-const sectionStyles = 'px-3 pb-1 pt-5 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#6E84A3]';
-const navItemStyles = ({ isActive }) =>
-  `career-nav-item ${isActive ? 'active' : ''}`;
+const sectionStyles = 'px-3 pb-1 pt-5 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7E93B0]';
+const navItemStyles = ({ isActive }) => `career-nav-item ${isActive ? 'active' : ''}`;
+const SIDEBAR_STORAGE_KEY = 'talentsphere.career.sidebarCollapsed';
 
-function renderNavItem(item, onNavigate) {
+function readSidebarCollapsed() {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function renderNavItem(item, onNavigate, collapsed, isFirst) {
   if (item.section) {
+    if (collapsed) {
+      if (isFirst) return null;
+      return (
+        <div
+          key={`divider-${item.section}`}
+          className="mx-2 my-3 h-px bg-white/10"
+          aria-hidden="true"
+        />
+      );
+    }
     return (
       <p key={item.section} className={sectionStyles}>
         {item.section}
@@ -129,16 +151,30 @@ function renderNavItem(item, onNavigate) {
       to={item.to}
       end={item.end}
       onClick={onNavigate}
-      className={navItemStyles}
+      title={collapsed ? item.label : undefined}
+      className={({ isActive }) =>
+        `${navItemStyles({ isActive })}${collapsed ? ' is-collapsed' : ''}`
+      }
     >
-      <Icon size={17} strokeWidth={1.8} />
-      <span>{item.label}</span>
-      {item.accent && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[#3ECFB2]" />}
+      <Icon size={18} strokeWidth={1.9} />
+      <span className={collapsed ? 'sr-only' : 'min-w-0 flex-1 truncate'}>{item.label}</span>
+      {item.accent && !collapsed && (
+        <span
+          className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-[#3ECFB2] shadow-[0_0_0_3px_rgba(62,207,178,.12)]"
+          aria-hidden="true"
+        />
+      )}
+      {item.accent && collapsed && (
+        <span
+          className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-[#3ECFB2] ring-2 ring-[#0B1C3A]"
+          aria-hidden="true"
+        />
+      )}
     </NavLink>
   );
 }
 
-function SidebarContent({ onNavigate, user, logout, navigation }) {
+function SidebarContent({ onNavigate, onCloseMobile, user, logout, navigation, collapsed = false }) {
   const navigate = useNavigate();
   const roleLabel =
     user?.role === 'employer'
@@ -148,46 +184,99 @@ function SidebarContent({ onNavigate, user, logout, navigation }) {
         : 'Career workspace';
   const sectionTitle =
     user?.role === 'job_seeker' ? 'Career workspace' : roleLabel;
+  const userName = `${user?.first_name || ''} ${user?.last_name || ''}`.trim() || 'Account';
+  const initials = `${user?.first_name?.[0] || 'A'}${user?.last_name?.[0] || ''}`.toUpperCase();
+  const backLabel = user?.role === 'job_seeker' ? 'Back to workspace' : 'Home';
+  const backTo = user?.role === 'job_seeker' ? '/career' : '/';
+  const handleLogout = async () => {
+    await logout();
+    navigate('/');
+  };
 
   return (
     <div className="flex h-full flex-col">
-      <div className="px-5 pb-6 pt-6">
-        <BrandLogo dark />
-        <p className="mt-2 pl-1 text-[11px] uppercase tracking-[0.16em] text-[#7E93B0]">
-          {sectionTitle}
-        </p>
-      </div>
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-4" aria-label="Navigation">
-        {navigation.map((item) => renderNavItem(item, onNavigate))}
-      </nav>
-      <div className="border-t border-white/10 p-4">
-        <Link
-          to={user?.role === 'job_seeker' ? '/career' : '/'}
-          className="career-nav-item mb-2 !text-[#AFC0D6]"
-          onClick={onNavigate}
-        >
-          <BriefcaseBusiness size={17} />
-          <span>
-            {user?.role === 'job_seeker' ? 'Back to workspace' : 'Home'}
-          </span>
-        </Link>
-        <div className="flex items-center gap-3 rounded-xl bg-white/5 p-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#3ECFB2] text-sm font-bold text-[#0B1C3A]">
-            {(user?.first_name?.[0] || 'A')}{(user?.last_name?.[0] || '')}
+      <div className={`border-b border-white/10 ${collapsed ? 'px-3 py-5' : 'px-5 pb-5 pt-6'}`}>
+        <div className={`flex items-center ${collapsed ? 'justify-center' : 'justify-between gap-3'}`}>
+          <div className={collapsed ? 'flex min-w-0 justify-center' : 'min-w-0'}>
+            <BrandLogo dark compact={collapsed} />
+            {!collapsed && (
+              <p className="mt-2 pl-1 text-[11px] font-medium uppercase tracking-[0.16em] text-[#7E93B0]">
+                {sectionTitle}
+              </p>
+            )}
           </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-white">{user?.first_name} {user?.last_name}</p>
-            <p className="truncate text-xs text-[#8FA3BE]">{user?.email}</p>
-          </div>
-          <button
-            type="button"
-            aria-label="Log out"
-            className="text-[#8FA3BE] transition hover:text-white"
-            onClick={async () => { await logout(); navigate('/'); }}
-          >
-            <LogOut size={16} />
-          </button>
+          {onCloseMobile && (
+            <button
+              type="button"
+              className="career-sidebar-action shrink-0"
+              onClick={onCloseMobile}
+              aria-label="Close navigation"
+            >
+              <X size={18} />
+            </button>
+          )}
         </div>
+      </div>
+
+      <nav
+        className={`career-sidebar-scroll flex-1 overflow-y-auto overflow-x-hidden pb-4 ${
+          collapsed ? 'space-y-1.5 px-2.5 pt-4' : 'space-y-1 px-3 pt-3'
+        }`}
+        aria-label="Navigation"
+      >
+        {navigation.map((item, index) => renderNavItem(item, onNavigate, collapsed, index === 0))}
+      </nav>
+
+      <div className={`border-t border-white/10 ${collapsed ? 'px-2.5 py-3' : 'p-4'}`}>
+        <Link
+          to={backTo}
+          className={`career-nav-item mb-2 !text-[#AFC0D6] ${collapsed ? 'is-collapsed' : ''}`}
+          onClick={onNavigate}
+          title={collapsed ? backLabel : undefined}
+        >
+          <BriefcaseBusiness size={18} />
+          <span className={collapsed ? 'sr-only' : 'truncate'}>{backLabel}</span>
+        </Link>
+
+        {collapsed ? (
+          <div className="flex flex-col items-center gap-1.5 rounded-2xl bg-white/[0.06] p-2 ring-1 ring-inset ring-white/[0.05]">
+            <div
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#3ECFB2] text-xs font-bold text-[#0B1C3A]"
+              title={`${userName}${user?.email ? ` · ${user.email}` : ''}`}
+              aria-label={`${userName}${user?.email ? `, ${user.email}` : ''}`}
+            >
+              {initials}
+            </div>
+            <button
+              type="button"
+              aria-label="Log out"
+              title="Log out"
+              className="career-sidebar-action !h-8 !w-8 !rounded-lg !border-transparent !bg-transparent"
+              onClick={handleLogout}
+            >
+              <LogOut size={16} />
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-3 rounded-2xl bg-white/[0.06] p-3 ring-1 ring-inset ring-white/[0.05]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#3ECFB2] text-sm font-bold text-[#0B1C3A]">
+              {initials}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-white">{userName}</p>
+              <p className="truncate text-xs text-[#8FA3BE]">{user?.email}</p>
+            </div>
+            <button
+              type="button"
+              aria-label="Log out"
+              title="Log out"
+              className="career-sidebar-action !h-8 !w-8 shrink-0 !border-transparent !bg-transparent"
+              onClick={handleLogout}
+            >
+              <LogOut size={16} />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -228,9 +317,28 @@ const PAGE_TITLES = [
 
 export default function CareerLayout({ forcePublic = false }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
   const { user, logout, isAuthenticated } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarCollapsed ? '1' : '0');
+    } catch {
+      // Storage can be unavailable in private mode; the sidebar still toggles.
+    }
+  }, [sidebarCollapsed]);
+
+  // Auto-collapse sidebar on large screens when user authenticates
+  useEffect(() => {
+    if (isAuthenticated && !forcePublic) {
+      const media = window.matchMedia('(min-width: 1024px)');
+      if (media.matches) {
+        setSidebarCollapsed(true);
+      }
+    }
+  }, [isAuthenticated, forcePublic]);
 
   // Session validation for privileged roles (hook handles unauthenticated case internally)
   useSessionManager({
@@ -333,29 +441,42 @@ export default function CareerLayout({ forcePublic = false }) {
       >
         Skip to content
       </a>
-      <aside className="career-sidebar fixed inset-y-0 left-0 z-40 hidden w-[264px] lg:block">
-        <SidebarContent onNavigate={() => setMobileOpen(false)} user={user} logout={logout} navigation={navigation} />
+      <aside
+        id="career-desktop-sidebar"
+        className={`career-sidebar career-sidebar-desktop fixed inset-y-0 left-0 z-40 hidden lg:block ${
+          sidebarCollapsed ? 'is-collapsed' : ''
+        }`}
+        aria-label="Workspace sidebar"
+      >
+        <SidebarContent
+          onNavigate={() => setMobileOpen(false)}
+          user={user}
+          logout={logout}
+          navigation={navigation}
+          collapsed={sidebarCollapsed}
+        />
       </aside>
 
       {mobileOpen && (
-        <div className="fixed inset-0 z-[80] lg:hidden">
+        <div
+          className="fixed inset-0 z-[80] lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Workspace navigation"
+        >
           <button
             type="button"
             aria-label="Close navigation"
-            className="absolute inset-0 bg-[#0B1C3A]/50"
+            className="absolute inset-0 bg-[#0B1C3A]/60 backdrop-blur-sm"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="career-sidebar absolute inset-y-0 left-0 w-[280px]">
-            <button
-              type="button"
-              className="absolute right-3 top-4 text-white"
-              onClick={() => setMobileOpen(false)}
-              aria-label="Close menu"
-            >
-              <X size={20} />
-            </button>
+          <aside
+            id="career-mobile-sidebar"
+            className="career-sidebar career-sidebar-mobile absolute inset-y-0 left-0"
+          >
             <SidebarContent
               onNavigate={() => setMobileOpen(false)}
+              onCloseMobile={() => setMobileOpen(false)}
               user={user}
               logout={logout}
               navigation={navigation}
@@ -364,19 +485,32 @@ export default function CareerLayout({ forcePublic = false }) {
         </div>
       )}
 
-      <div className="lg:pl-[264px]">
+      <div className="career-workspace" style={{ '--career-sidebar-width': sidebarCollapsed ? '84px' : '268px' }}>
         <header className="sticky top-0 z-30 border-b border-[#E3E1DC] bg-[#F7F5F2]/95 backdrop-blur">
           <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 items-center gap-2">
               <button
                 type="button"
-                className="career-btn career-btn-ghost career-btn-sm lg:hidden"
+                className="career-btn career-btn-ghost career-btn-sm !px-2.5 lg:hidden"
                 onClick={() => setMobileOpen(true)}
                 aria-label="Open navigation"
+                aria-controls="career-mobile-sidebar"
+                aria-expanded={mobileOpen}
               >
                 <Menu size={20} />
               </button>
-              <h2 className="career-display text-lg text-[#0B1C3A]">{title}</h2>
+              <button
+                type="button"
+                className="career-btn career-btn-outline career-btn-sm hidden !px-2.5 lg:inline-flex"
+                onClick={() => setSidebarCollapsed((value) => !value)}
+                aria-label={sidebarCollapsed ? 'Expand navigation sidebar' : 'Collapse navigation sidebar'}
+                aria-controls="career-desktop-sidebar"
+                aria-expanded={!sidebarCollapsed}
+                title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              >
+                {sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+              </button>
+              <h2 className="career-display truncate text-lg text-[#0B1C3A]">{title}</h2>
             </div>
             <div className="flex items-center gap-2">
               {isEmployer ? (

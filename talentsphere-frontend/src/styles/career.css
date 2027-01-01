@@ -159,6 +159,44 @@
 }
 .career-nav-item:hover { background: rgba(255,255,255,.06); color: #fff; }
 .career-nav-item.active { background: rgba(62,207,178,.14); color: var(--ab-teal); }
+.career-nav-item.is-collapsed {
+  padding: 8px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.career-sidebar-desktop {
+  width: 268px;
+  transition: width .2s ease;
+}
+.career-sidebar-desktop.is-collapsed {
+  width: 84px;
+}
+.career-workspace {
+  transition: padding-left .2s ease;
+}
+@media (min-width: 1024px) {
+  .career-workspace {
+    padding-left: var(--career-sidebar-width, 268px);
+  }
+}
+.career-sidebar-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, .1);
+  background: rgba(255, 255, 255, .05);
+  color: #8FA3BE;
+  cursor: pointer;
+  transition: background .2s, color .2s, border-color .2s;
+}
+.career-sidebar-action:hover {
+  background: rgba(255, 255, 255, .1);
+  color: #fff;
+  border-color: rgba(255, 255, 255, .2);
+}
 
 .career-section-title {
   font-size: 12px;

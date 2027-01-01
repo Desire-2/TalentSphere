@@ -299,6 +299,51 @@ def json_dump(value):
     return json.dumps(value, ensure_ascii=False)
 
 
+def parse_string_list(value):
+    """Normalise a stored list of strings (skills, tags, etc.).
+
+    The unified composer stores JSON arrays, while legacy job forms stored a
+    comma-separated string. Accept lists, JSON strings and delimited text so
+    older listings never lose their skills when serialised.
+    """
+    if value in (None, ''):
+        return []
+    if isinstance(value, (list, tuple)):
+        items = value
+    elif isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return []
+        try:
+            parsed = json.loads(text)
+        except (TypeError, ValueError):
+            parsed = None
+        if isinstance(parsed, list):
+            items = parsed
+        elif isinstance(parsed, str):
+            items = re.split(r'[,;\r\n]+', parsed)
+        else:
+            items = re.split(r'[,;\r\n]+', text)
+    else:
+        items = [value]
+    result = []
+    seen = set()
+    for item in items:
+        if item is None:
+            continue
+        if isinstance(item, dict):
+            item = item.get('name') or item.get('label') or item.get('value') or item.get('skill') or ''
+        text = str(item).strip()
+        if not text:
+            continue
+        key = text.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(text)
+    return result
+
+
 def _text(value):
     return (value or '').strip()
 
@@ -761,9 +806,10 @@ def serialize_job(job, match=None, saved=False):
             'verified': bool(job.verified_source),
         },
         'requirements': {
-            'skills': json_load(job.required_skills, []),
-            'preferred_skills': json_load(job.preferred_skills, []),
+            'skills': parse_string_list(job.required_skills),
+            'preferred_skills': parse_string_list(job.preferred_skills),
             'years_experience_min': job.years_experience_min,
+            'years_experience_max': job.years_experience_max,
             'education_level': job.education_requirement,
             'experience_level': job.experience_level,
         },

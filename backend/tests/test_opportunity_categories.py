@@ -781,3 +781,70 @@ def test_admin_can_edit_any_opportunity(client, users, ids):
         json={'summary': 'Nope.'},
     )
     assert outsider.status_code in (401, 403)
+
+
+def test_legacy_delimited_skills_are_serialized_and_editable(client, users, flask_app):
+    """Classic job forms saved `required_skills` as comma-separated text.
+
+    The unified API used to run the column through `json.loads()` and silently
+    turn every legacy skill list into `[]` (and even crash `_job_state` on an
+    edit). Both serialisation and editing must accept the old format.
+    """
+    from src.models.job import Job
+    from src.models.user import User, db
+
+    with flask_app.app_context():
+        seed_job = Job.query.filter_by(slug='backend-engineer-umutara').first()
+        employer = User.query.filter_by(email='employer@example.com').first()
+        legacy = Job(
+            company_id=seed_job.company_id,
+            category_id=seed_job.category_id,
+            posted_by=employer.id,
+            title='Legacy CSV Skills Role',
+            slug='legacy-csv-skills-role',
+            description='Role created before skills were stored as JSON arrays.',
+            employment_type='full-time',
+            experience_level='mid',
+            location_type='on-site',
+            required_skills='Python, Flask; SQL\nREST APIs',
+            preferred_skills='Docker, Kubernetes',
+            years_experience_min=4,
+            years_experience_max=7,
+            education_requirement='bachelor',
+            application_type='internal',
+            status='published',
+            is_active=True,
+            published_at=datetime.utcnow(),
+            expires_at=datetime.utcnow() + timedelta(days=30),
+            opportunity_type='full_time_job',
+            details_json='{}',
+        )
+        db.session.add(legacy)
+        db.session.commit()
+        legacy_id = legacy.id
+
+    try:
+        response = client.get(f'/api/opportunities/job/{legacy_id}')
+        assert response.status_code == 200, response.get_json()
+        requirements = response.get_json()['opportunity']['requirements']
+        assert requirements['skills'] == ['Python', 'Flask', 'SQL', 'REST APIs']
+        assert requirements['preferred_skills'] == ['Docker', 'Kubernetes']
+        assert requirements['years_experience_min'] == 4
+        assert requirements['years_experience_max'] == 7
+
+        edited = client.put(
+            f'/api/career/opportunities/{legacy_id}',
+            headers=auth(users['employer']['token']),
+            json={'summary': 'Updated legacy listing.'},
+        )
+        assert edited.status_code == 200, edited.get_json()
+        item = edited.get_json()['opportunity']
+        assert item['summary'] == 'Updated legacy listing.'
+        assert item['requirements']['skills'] == ['Python', 'Flask', 'SQL', 'REST APIs']
+        assert item['requirements']['preferred_skills'] == ['Docker', 'Kubernetes']
+    finally:
+        with flask_app.app_context():
+            row = db.session.get(Job, legacy_id)
+            if row:
+                db.session.delete(row)
+                db.session.commit()

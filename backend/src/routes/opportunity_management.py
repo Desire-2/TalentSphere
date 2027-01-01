@@ -28,6 +28,7 @@ from src.services.opportunity_service import (
     _text,
     category_field_schema,
     cross_field_warnings,
+    parse_string_list,
     record_audit,
     serialize_job,
     serialize_scholarship,
@@ -126,8 +127,8 @@ def _job_state(job):
         'country': job.country,
         'education_requirement': job.education_requirement,
         'years_experience_min': job.years_experience_min,
-        'required_skills': json.loads(job.required_skills) if job.required_skills else [],
-        'preferred_skills': json.loads(job.preferred_skills) if job.preferred_skills else [],
+        'required_skills': parse_string_list(job.required_skills),
+        'preferred_skills': parse_string_list(job.preferred_skills),
         'compensation': {
             'min': job.salary_min,
             'max': job.salary_max,
@@ -318,8 +319,8 @@ def _apply_payload(job, data, user):
     job.country = data.get('country')
     job.education_requirement = data.get('education_requirement')
     job.years_experience_min = data.get('years_experience_min') or 0
-    job.required_skills = json.dumps(data.get('required_skills') or [], ensure_ascii=False)
-    job.preferred_skills = json.dumps(data.get('preferred_skills') or [], ensure_ascii=False)
+    job.required_skills = json.dumps(parse_string_list(data.get('required_skills')), ensure_ascii=False)
+    job.preferred_skills = json.dumps(parse_string_list(data.get('preferred_skills')), ensure_ascii=False)
 
     compensation = data.get('compensation') or {}
     job.salary_min = compensation.get('min') or data.get('salary_min')

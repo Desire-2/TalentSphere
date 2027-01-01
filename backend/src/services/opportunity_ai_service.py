@@ -150,7 +150,7 @@ def build_opportunity_draft_prompt(
         '  "opportunity_type": "one of allowed values or null if unclear",',
         '  "title": "string or null",',
         '  "summary": "short summary or null",',
-        '  "description": "full description text or null",',
+        '  "description": "full description in markdown format or null",',
         '  "location_type": "on-site | remote | hybrid or null",',
         '  "city": "string or null",',
         '  "country": "string or null",',
@@ -160,7 +160,7 @@ def build_opportunity_draft_prompt(
         '    "mode": "internal | external | email or null",',
         '    "url": "string or null",',
         '    "email": "string or null",',
-        '    "instructions": "string or null"',
+        '    "instructions": "application instructions in markdown format or null"',
         '  },',
         '  "compensation": { "min": null, "max": null, "currency": "USD", "period": "yearly" },',
         '  "deadline": "ISO date YYYY-MM-DD or null",',
@@ -221,6 +221,10 @@ def build_opportunity_draft_prompt(
         '- Put every category-specific field inside the "details" object using the exact key shown, '
         'except employment_type, experience_level and deadline which stay at the top level.',
         '- For "scholarship"-like funding use the closest type (fellowship/grant/scholarship as applicable).',
+        '- description and application.instructions fields must be formatted in markdown: '
+        'use # ## ### for headings, **bold**, *italic*, - for bullet lists, 1. for numbered lists, '
+        '> for quotes, and [link text](url) for links. Preserve the structure and formatting from '
+        'the original text.',
         '- field_confidence includes ONLY the fields you actually extracted; use "low" for anything '
         'inferred. Never invent a confidence for a field you left null.',
         '- field_source maps each extracted field to where you read it: "text" (pasted text), '

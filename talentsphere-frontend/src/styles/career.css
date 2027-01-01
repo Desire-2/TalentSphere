@@ -225,13 +225,29 @@
 }
 
 .career-prose { font-size: 15px; line-height: 1.75; color: #33404F; }
-.career-prose h1, .career-prose h2, .career-prose h3 { color: var(--ab-navy); font-family: 'Inter Tight', 'Inter', sans-serif; letter-spacing: -.02em; margin: 22px 0 8px; }
+.career-prose h1, .career-prose h2, .career-prose h3, .career-prose h4, .career-prose h5, .career-prose h6 { color: var(--ab-navy); font-family: 'Inter Tight', 'Inter', sans-serif; letter-spacing: -.02em; margin: 22px 0 8px; }
 .career-prose h1 { font-size: 24px; }
 .career-prose h2 { font-size: 19px; }
 .career-prose h3 { font-size: 16px; }
+.career-prose h4 { font-size: 15px; }
+.career-prose h5, .career-prose h6 { font-size: 14px; }
 .career-prose p { margin: 0 0 12px; }
-.career-prose ul { margin: 0 0 14px 20px; list-style: disc; }
+.career-prose ul, .career-prose ol { margin: 0 0 14px 20px; }
+.career-prose ul { list-style: disc; }
+.career-prose ol { list-style: decimal; }
+.career-prose li { margin: 0 0 6px; }
 .career-prose a { color: var(--ab-teal-dark); text-decoration: underline; }
+.career-prose a:hover { color: var(--ab-teal); }
+.career-prose strong { font-weight: 600; color: var(--ab-ink); }
+.career-prose em { font-style: italic; }
+.career-prose blockquote { border-left: 3px solid var(--ab-line); padding-left: 16px; margin: 14px 0; color: var(--ab-muted); font-style: italic; }
+.career-prose code { background: #F6F6F4; padding: 2px 6px; border-radius: 4px; font-size: 13px; font-family: 'Courier New', monospace; color: var(--ab-ink); }
+.career-prose pre { background: #F6F6F4; padding: 12px; border-radius: 8px; overflow-x: auto; margin: 14px 0; }
+.career-prose pre code { background: none; padding: 0; }
+.career-prose table { border-collapse: collapse; width: 100%; margin: 14px 0; }
+.career-prose th, .career-prose td { border: 1px solid var(--ab-line); padding: 8px 12px; text-align: left; }
+.career-prose th { background: #F6F6F4; font-weight: 600; color: var(--ab-ink); }
+.career-prose hr { border: none; border-top: 1px solid var(--ab-line); margin: 20px 0; }
 
 .career-doc-preview h1 { font-size: 26px; margin-bottom: 4px; }
 .career-doc-preview h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .1em; border-bottom: 1px solid var(--ab-line); padding-bottom: 6px; margin-top: 24px; }

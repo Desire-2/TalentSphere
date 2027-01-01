@@ -32,6 +32,8 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { careerApi, OPPORTUNITY_TYPE_LABELS } from '../../services/career';
 
 /* ------------------------------------------------------------------ */
@@ -607,7 +609,8 @@ function ReviewSection({
                 onChange={onChange}
                 type="textarea"
                 required
-                placeholder="Paste the full, accurate description…"
+                placeholder="Paste the full, accurate description… (Markdown supported: **bold**, *italic*, # headings, - lists, [links](url), etc.)"
+                help="Supports Markdown formatting: **bold**, *italic*, # headings, - lists, [links](url), > quotes, `code`, and more."
                 actions={draft && !isEmpty(suggestionValue(draft, 'description')) && !meta.description?.approved ? (
                   <button
                     type="button"
@@ -629,7 +632,8 @@ function ReviewSection({
                 meta={meta['apply.instructions']}
                 onChange={onChange}
                 type="textarea"
-                placeholder="Explain exactly how a candidate should apply…"
+                placeholder="Explain exactly how a candidate should apply… (Markdown supported)"
+                help="Supports Markdown: **bold**, *italic*, # headings, - lists, [links](url), etc."
               />
             </div>
           )}
@@ -1385,7 +1389,21 @@ export default function AIOpportunityComposer() {
                     </span>
                   )}
                 </div>
-                {form.description && <p className="career-prose whitespace-pre-line mt-4">{form.description}</p>}
+                {form.description && (
+                  <div className="career-prose mt-4">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {form.description}
+                    </ReactMarkdown>
+                  </div>
+                )}
+                {form.apply?.instructions && (
+                  <div className="career-prose mt-4">
+                    <h4 className="text-sm font-semibold text-[#5D6370] mb-2">Application instructions</h4>
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {form.apply.instructions}
+                    </ReactMarkdown>
+                  </div>
+                )}
                 {form.apply?.mode === 'external' && form.apply?.url && (
                   <p className="career-help !mt-4 flex items-center gap-1"><Link2 className="w-3.5 h-3.5" /> External application link recorded.</p>
                 )}

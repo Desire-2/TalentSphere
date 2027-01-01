@@ -58,6 +58,106 @@ from .quality import ATSQualityService, FinalQAAgent
 from .schemas import SchemaValidationError
 from .templates import DEFAULT_TEMPLATE_KEY, get_template, is_valid_template
 
+from .candidate_matching import CandidateJobMatchingAgent, CandidateJobMatcher
+from .document_generation import (
+    CVContentAgent,
+    CVStrategyAgent,
+    CoverLetterGenerationService,
+    HumanizationAgent,
+    InlineWritingAssistant,
+)
+from .entitlements import CareerEntitlementService, GenerationEntitlementError
+from .export import CareerDocumentRenderer, CareerDocumentRenderError
+from .job_analysis import CareerTargetJobService, JobAnalysisAgent
+from .memory import CareerContextService, CareerMemoryService, build_job_focus
+from .nvidia_client import (
+    AIProviderError,
+    AIProviderNotConfigured,
+    AIProviderUnavailable,
+    AIRateLimited,
+    NvidiaClient,
+    NvidiaResult,
+)
+from .profile_intelligence import CareerProfileService
+from .quality import ATSQualityService, FinalQAAgent
+from .schemas import SchemaValidationError
+from .templates import DEFAULT_TEMPLATE_KEY, get_template, is_valid_template
+
+from .candidate_matching import CandidateJobMatchingAgent, CandidateJobMatcher
+from .document_generation import (
+    CVContentAgent,
+    CVStrategyAgent,
+    CoverLetterGenerationService,
+    HumanizationAgent,
+    InlineWritingAssistant,
+)
+from .entitlements import CareerEntitlementService, GenerationEntitlementError
+from .export import CareerDocumentRenderer, CareerDocumentRenderError
+from .job_analysis import CareerTargetJobService, JobAnalysisAgent
+from .memory import CareerContextService, CareerMemoryService, build_job_focus
+from .nvidia_client import (
+    AIProviderError,
+    AIProviderNotConfigured,
+    AIProviderUnavailable,
+    AIRateLimited,
+    NvidiaClient,
+    NvidiaResult,
+)
+from .profile_intelligence import CareerProfileService
+from .quality import ATSQualityService, FinalQAAgent
+from .schemas import SchemaValidationError
+from .templates import DEFAULT_TEMPLATE_KEY, get_template, is_valid_template
+
+# New enhanced services
+from src.services.candidate_evidence import (
+    CandidateEvidenceProfile,
+    build_candidate_evidence_profile,
+    EvidenceCategory,
+    EvidenceStatus,
+    MissingInformation,
+)
+from src.services.job_requirements import (
+    JobRequirementAnalyzer,
+    JobAnalysis,
+    JobRequirement,
+    JobResponsibility,
+    RequirementPriority,
+    SeniorityLevel,
+    analyze_job_requirements,
+)
+from src.services.content_strategy import (
+    ContentStrategyEngine,
+    ContentStrategy,
+    ProfessionFamily,
+    SeniorityTier,
+    create_content_strategy,
+)
+from src.services.cv_writer import (
+    CVWriter,
+    generate_cv,
+)
+from src.services.cover_letter_writer import (
+    CoverLetterWriter,
+    generate_cover_letter,
+)
+from src.services.enhanced_renderer import (
+    EnhancedDocumentRenderer,
+    render_document,
+)
+from src.services.approval_workflow import (
+    ApprovalWorkflowManager,
+    WorkflowState,
+    WorkflowStage,
+)
+from src.models.user import User, JobSeekerProfile, db
+from src.models.profile_extensions import (
+    WorkExperience,
+    Education,
+    Certification,
+    Project,
+)
+from src.models.job import Job
+
 STAGE_SEQUENCE = [
     ("profile_intelligence", "Reading your profile"),
     ("job_analysis", "Analyzing the job"),
@@ -105,6 +205,8 @@ class CareerDocumentOrchestrator:
         self.entitlements = CareerEntitlementService(self.profile_service)
         self.target_jobs = CareerTargetJobService(JobAnalysisAgent(self.client))
         self.matcher = CandidateJobMatcher(CandidateJobMatchingAgent(self.client))
+        
+        # Enhanced services
         self.cv_strategy = CVStrategyAgent(self.client)
         self.cv_content = CVContentAgent(self.client)
         self.cover_letters = CoverLetterGenerationService(self.client)
@@ -113,6 +215,15 @@ class CareerDocumentOrchestrator:
         self.final_qa = FinalQAAgent(self.client)
         self.renderer = CareerDocumentRenderer()
         self.assistant = InlineWritingAssistant(self.client)
+        
+        # New enhanced services (lazy-loaded for performance)
+        self._job_analyzer = None
+        self._content_strategy = None
+        self._cv_writer = None
+        self._cover_letter_writer = None
+        self._enhanced_renderer = None
+        self._approval_workflow = None
+        
         # Per-package artefacts produced by the current run. A transient retry
         # re-enters _run_stages from the top, and these entries let every stage
         # that already finished serve its result instead of calling (and
@@ -125,6 +236,43 @@ class CareerDocumentOrchestrator:
         # failure handlers roll back the session first, so the rows must be
         # materialized after the rollback, not added before it).
         self._failed_calls: Dict[int, List[Tuple[str, Exception]]] = {}
+
+    # Lazy-loaded enhanced services
+    @property
+    def job_analyzer(self) -> JobRequirementAnalyzer:
+        if self._job_analyzer is None:
+            self._job_analyzer = JobRequirementAnalyzer()
+        return self._job_analyzer
+
+    @property
+    def content_strategy(self) -> ContentStrategyEngine:
+        if self._content_strategy is None:
+            self._content_strategy = ContentStrategyEngine()
+        return self._content_strategy
+
+    @property
+    def cv_writer(self) -> CVWriter:
+        if self._cv_writer is None:
+            self._cv_writer = CVWriter(self.client)
+        return self._cv_writer
+
+    @property
+    def cover_letter_writer(self) -> CoverLetterWriter:
+        if self._cover_letter_writer is None:
+            self._cover_letter_writer = CoverLetterWriter(self.client)
+        return self._cover_letter_writer
+
+    @property
+    def enhanced_renderer(self) -> EnhancedDocumentRenderer:
+        if self._enhanced_renderer is None:
+            self._enhanced_renderer = EnhancedDocumentRenderer()
+        return self._enhanced_renderer
+
+    @property
+    def approval_workflow(self) -> ApprovalWorkflowManager:
+        if self._approval_workflow is None:
+            self._approval_workflow = ApprovalWorkflowManager
+        return self._approval_workflow
 
     # ------------------------------------------------------------------
     # Package creation and entitlement
@@ -355,6 +503,29 @@ class CareerDocumentOrchestrator:
                 state["candidate"] = context["candidate"]
                 state["context"] = context
             candidate = state["candidate"]
+            
+            # Build enhanced evidence profile with verified/inferred/missing classification
+            if "evidence_profile" not in state:
+                career_profile = self.profile_service.get_or_create(user.id)
+                experiences = career_profile.work_experiences.all() if hasattr(career_profile.work_experiences, 'all') else []
+                educations = career_profile.educations.all() if hasattr(career_profile.educations, 'all') else []
+                certifications = career_profile.certifications.all() if hasattr(career_profile.certifications, 'all') else []
+                projects = career_profile.projects.all() if hasattr(career_profile.projects, 'all') else []
+                
+                evidence_profile = build_candidate_evidence_profile(
+                    user_id=user.id,
+                    user=user,
+                    profile=career_profile,
+                    experiences=experiences,
+                    educations=educations,
+                    certifications=[],
+                    projects=projects,
+                )
+                state["evidence_profile"] = evidence_profile
+                state["candidate"]["evidence_profile"] = evidence_profile
+            
+            candidate = state["candidate"]
+            evidence_profile = state.get("evidence_profile")
             memory_meta = state["context"]["memory"]
             stage.metadata_json = json.dumps({
                 "evidence_count": len(candidate["evidence_sources"]),
@@ -363,6 +534,7 @@ class CareerDocumentOrchestrator:
                 "memory_last_synced_at": memory_meta["last_synced_at"],
                 "memory_stale": memory_meta["stale"],
                 "memory_rebuilt": memory_meta["rebuilt"],
+                "evidence_profile_complete": evidence_profile is not None,
             })
 
         # Stage: job analysis (reads the memory's role/seniority slice so the
@@ -373,8 +545,28 @@ class CareerDocumentOrchestrator:
                 job_analysis, result = self.target_jobs.analyze_target(package.target_job, focus=focus or None)
                 self._log_ai(package, user.id, "job_analysis", result)
                 state["job_analysis"] = job_analysis
+            
+            # Enhance with detailed job requirement analysis
+            if "job_analysis_detailed" not in state:
+                target_job = package.target_job
+                job_text = target_job.description or ""
+                job_metadata = {
+                    "title": target_job.title,
+                    "company_name": target_job.employer_name,
+                    "location": target_job.location,
+                    "employment_type": target_job.employment_type,
+                    "required_skills": target_job.required_skills or [],
+                    "preferred_skills": target_job.preferred_skills or [],
+                    "description": job_text,
+                }
+                detailed_analysis = self.job_analyzer.analyze(job_text, job_metadata)
+                state["job_analysis_detailed"] = detailed_analysis
+            
             job_analysis = state["job_analysis"]
-            stage.metadata_json = json.dumps({"requirements": len(job_analysis["requirements"])})
+            stage.metadata_json = json.dumps({
+                "requirements": len(job_analysis.get("requirements", [])),
+                "detailed_analysis": "job_analysis_detailed" in state,
+            })
 
         # Stage: candidate-job matching
         with self._stage(package, "candidate_matching", check_lock) as stage:
@@ -398,36 +590,86 @@ class CareerDocumentOrchestrator:
             match_row.analysis_json = json.dumps(match, ensure_ascii=False, default=str)
             stage.metadata_json = json.dumps({"overall_match": match["scores"]["overall"]})
 
-        # Stage: CV strategy
+        # Stage: CV strategy (enhanced with content strategy engine)
         with self._stage(package, "cv_strategy", check_lock) as stage:
             if "strategy" not in state:
+                # Use existing CVStrategyAgent for now (has plan method)
                 strategy, strategy_result = self.cv_strategy.plan(
                     candidate, job_analysis, match,
                     {**career_profile.get_career_preferences(), **career_profile.get_document_preferences()},
                 )
                 self._log_ai(package, user.id, "cv_strategy", strategy_result)
                 state["strategy"] = strategy
+            
+            # Enhance with content strategy engine
+            if "content_strategy" not in state:
+                evidence_profile = state.get("evidence_profile")
+                job_analysis_detailed = state.get("job_analysis_detailed")
+                
+                if evidence_profile:
+                    # Convert JobAnalysis to our format
+                    job_analysis_obj = None
+                    if job_analysis_detailed:
+                        job_analysis_obj = JobAnalysis(
+                            title=job_analysis_detailed.title,
+                            company=job_analysis_detailed.company,
+                            location=job_analysis_detailed.location,
+                            employment_type=job_analysis_detailed.employment_type,
+                            seniority_level=job_analysis_detailed.seniority_level,
+                            years_experience_min=job_analysis_detailed.years_experience_min,
+                            years_experience_max=job_analysis_detailed.years_experience_max,
+                            responsibilities=job_analysis_detailed.responsibilities,
+                            requirements=job_analysis_detailed.requirements,
+                            must_have_keywords=job_analysis_detailed.must_have_keywords,
+                            should_have_keywords=job_analysis_detailed.should_have_keywords,
+                            core_tech_stack=job_analysis_detailed.core_tech_stack,
+                            peripheral_tech_stack=job_analysis_detailed.peripheral_tech_stack,
+                            success_criteria=job_analysis_detailed.success_criteria,
+                            culture_signals=job_analysis_detailed.culture_signals,
+                            confidence=job_analysis_detailed.confidence,
+                        )
+                    
+                    content_strategy = self.content_strategy.create_strategy(
+                        evidence_profile=state["evidence_profile"],
+                        job_analysis=job_analysis_obj,
+                        preferences=career_profile.get_document_preferences(),
+                    )
+                    state["content_strategy"] = content_strategy
+            
             strategy = state["strategy"]
-            stage.metadata_json = json.dumps({"template": strategy["template_key"], "structure": strategy["structure"]})
+            stage.metadata_json = json.dumps({
+                "template": strategy.get("template_key"),
+                "structure": strategy.get("structure"),
+                "content_strategy": "content_strategy" in state,
+            })
 
-        # Stage: CV content
+        # Stage: CV content (enhanced with CVWriter and CoverLetterWriter)
         # These two provider calls are independent after strategy is ready.
         # Run them together so a slow cover letter does not serialize the CV.
         with self._stage(package, "cv_content", check_lock) as cv_stage, self._stage(package, "cover_letter", check_lock) as letter_stage:
             with ThreadPoolExecutor(max_workers=2, thread_name_prefix="career-agent-content") as pool:
                 self._resolve_all(
                     [
-                        (None if "cv_document" in state else pool.submit(self.cv_content.generate, candidate, job_analysis, strategy),
-                         "cv_document", "cv_content"),
-                        (None if "letter" in state else pool.submit(self.cover_letters.generate, candidate, job_analysis, strategy),
-                         "letter", "cover_letter"),
+                        (None if "cv_document" in state else pool.submit(
+                            self.cv_writer.generate,
+                            state["content_strategy"] if "content_strategy" in state else None,
+                            state["evidence_profile"] if "evidence_profile" in state else None,
+                            state.get("job_analysis_detailed"),
+                        ), "cv_document", "cv_content"),
+                        (None if "letter" in state else pool.submit(
+                            self.cover_letter_writer.generate,
+                            state["content_strategy"] if "content_strategy" in state else None,
+                            state["evidence_profile"] if "evidence_profile" in state else None,
+                            state.get("job_analysis_detailed"),
+                        ), "letter", "cover_letter"),
                     ],
                     state=state, package=package, user_id=user.id,
                 )
-            cv_document = state["cv_document"][0]
-            letter = state["letter"][0]
-            cv_stage.metadata_json = json.dumps({"sections": len(cv_document["sections"])})
+            cv_document = state["cv_document"]
+            letter = state["letter"]
+            cv_stage.metadata_json = json.dumps({"sections": len(cv_document.get("sections", []))})
             letter_paragraphs = len(((letter.get("body") or {}).get("paragraphs")) or [])
+            letter_stage.metadata_json = json.dumps({"paragraphs": letter_paragraphs})
             letter_stage.metadata_json = json.dumps({"paragraphs": letter_paragraphs})
 
         # Stage: humanization (CV and letter in one provider pass each, bounded)
@@ -693,13 +935,38 @@ class CareerDocumentOrchestrator:
     def export_document(self, *, user: User, document: CareerDocument, format: str) -> Tuple[Any, CareerExportRecord]:
         content = document.get_content()
         settings = document.get_settings()
-        rendered = self.renderer.render(
-            document_type=document.document_type,
-            content=content,
-            settings=settings,
-            title=document.title,
-            format=format,
-        )
+        
+        # Use enhanced renderer if available, fallback to original
+        if hasattr(self, 'enhanced_renderer') and self.enhanced_renderer:
+            try:
+                rendered = self.enhanced_renderer.render(
+                    document_type=document.document_type,
+                    content=content,
+                    settings=settings,
+                    title=document.title,
+                    format=format,
+                    design_family=settings.get("template_key"),
+                    profession=document.get("profession"),
+                    seniority=document.get("seniority"),
+                )
+            except Exception:
+                # Fallback to original renderer
+                rendered = self.renderer.render(
+                    document_type=document.document_type,
+                    content=content,
+                    settings=settings,
+                    title=document.title,
+                    format=format,
+                )
+        else:
+            rendered = self.renderer.render(
+                document_type=document.document_type,
+                content=content,
+                settings=settings,
+                title=document.title,
+                format=format,
+            )
+        
         record = CareerExportRecord(
             document_id=document.id,
             user_id=user.id,

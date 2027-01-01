@@ -5,17 +5,35 @@ import os
 from sqlalchemy import or_, and_, desc, asc, func
 from sqlalchemy.orm import joinedload, selectinload
 
-from src.models.user import db, EmployerProfile
+from src.models.user import db, EmployerProfile, User
 from src.models.job import Job, JobCategory, JobBookmark, JobAlert
+from src.models.application import Application
 from src.models.company import Company
 from src.routes.auth import token_required, role_required
 from src.utils.cache import cached, get_cached_featured_jobs, get_cached_job_categories, invalidate_job_caches
 from src.utils.db_utils import db_transaction, safe_db_operation
 from src.utils.html_sanitize import sanitize_html
 from src.services.job_notification_service import job_notification_service
-from src.services.opportunity_service import record_audit
+from src.services.opportunity_service import (
+    KIND_JOB,
+    job_is_open,
+    record_audit,
+    user_can_manage_opportunity,
+)
 
 job_bp = Blueprint('job', __name__)
+
+
+def _optional_request_user():
+    header = request.headers.get('Authorization', '')
+    if not header.startswith('Bearer '):
+        return None
+    token = header.replace('Bearer ', '', 1).strip()
+    try:
+        return User.verify_token(token)
+    except Exception:
+        return None
+
 
 @job_bp.route('/public/featured-jobs', methods=['GET'])
 def get_public_featured_jobs():
@@ -443,25 +461,37 @@ def get_jobs():
 
 @job_bp.route('/jobs/<int:job_id>', methods=['GET'])
 def get_job(job_id):
-    """Get job details by ID"""
+    """Get job details by ID.
+
+    Public callers only see open jobs. Owners and admins may preview their own
+    non-public records (draft/paused/closed/expired) from the management views.
+    """
     try:
-        job = Job.query.filter_by(id=job_id, status='published', is_active=True).first()
+        job = db.session.get(Job, job_id)
         if not job:
             return jsonify({'error': 'Job not found'}), 404
-        
-        # Increment view count
-        job.view_count += 1
-        db.session.commit()
-        invalidate_job_caches()
-        
+
+        is_open = job_is_open(job)
+        if not is_open and not user_can_manage_opportunity(
+            _optional_request_user(), KIND_JOB, job,
+        ):
+            return jsonify({'error': 'Job not found'}), 404
+
+        # Only public/open views count towards engagement analytics.
+        if is_open:
+            job.view_count = (job.view_count or 0) + 1
+            db.session.commit()
+            invalidate_job_caches()
+
         # Get detailed job information
         job_data = job.to_dict(include_details=True, include_stats=True)
         job_data['company'] = job.company.to_dict(include_stats=True) if job.company else None
         job_data['category'] = job.category.to_dict() if job.category else None
         job_data['poster'] = job.poster.to_dict() if job.poster else None
-        
+        job_data['is_open'] = is_open
+
         return jsonify(job_data), 200
-        
+
     except Exception as e:
         return jsonify({'error': 'Failed to get job', 'details': str(e)}), 500
 
@@ -964,7 +994,10 @@ def get_job_analytics(current_user, job_id):
         applications = Application.query.filter_by(job_id=job.id).all()
         status_breakdown = {}
         for application in applications:
-            status_breakdown[application.status] = status_breakdown.get(application.status, 0) + 1
+            # Legacy rows can have a NULL status; keep the JSON keys strings so
+            # Flask's sorted JSON response can never fail on a None key.
+            status = application.status or 'submitted'
+            status_breakdown[status] = status_breakdown.get(status, 0) + 1
 
         thirty_days_ago = datetime.utcnow() - timedelta(days=30)
         daily_applications = db.session.query(
@@ -1007,6 +1040,8 @@ def get_job_analytics(current_user, job_id):
             }
         }), 200
     except Exception:
+        db.session.rollback()
+        current_app.logger.exception('Failed to get analytics for job %s', job_id)
         return jsonify({'error': 'Failed to get job analytics'}), 500
 
 

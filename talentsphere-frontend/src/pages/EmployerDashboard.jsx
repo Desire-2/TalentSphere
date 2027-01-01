@@ -85,7 +85,7 @@ const EmployerDashboard = () => {
   };
 
   const handleViewJob = (jobId) => {
-    navigate(`/employer/jobs/${jobId}`);
+    navigate(`/discover/job/${jobId}`);
   };
 
   const handleViewAllJobs = () => {

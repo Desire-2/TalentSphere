@@ -121,7 +121,7 @@ def opportunity_detail(kind, ref_id):
     if not _kind(kind):
         return _error('Unknown opportunity kind.', 400)
     user = _optional_user()
-    record, data = get_opportunity(kind, ref_id)
+    record, data = get_opportunity(kind, ref_id, user=user)
     if not data:
         return _error('Opportunity not found or no longer open.', 404)
     if user:
@@ -131,7 +131,7 @@ def opportunity_detail(kind, ref_id):
             user_id=user.id, opportunity_kind=kind, opportunity_ref_id=ref_id,
         ).first()
         data['match'] = match.to_dict() if match else None
-        if record:
+        if record and data.get('is_open'):
             record.view_count = (record.view_count or 0) + 1
             db.session.commit()
     return jsonify({'success': True, 'opportunity': data})

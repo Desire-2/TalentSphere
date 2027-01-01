@@ -14,6 +14,7 @@ import {
   MatchScore, Modal, OpportunityFacts, SaveButton, Spinner, ShareOpportunity,
 } from '../../components/career/ui';
 import { opportunityDetailFacts, safeExternalUrl } from '../../components/career/presentation';
+import { statusMeta } from '../../components/career/opportunityStatus';
 
 /* Category field labels come from the same metadata the composer uses, so a
    detail row never shows a raw snake_case key. Fetched once per session. */
@@ -112,8 +113,14 @@ export default function OpportunityDetail() {
     setError(null);
     try {
       const data = await careerApi.getOpportunity(kind, refId);
-      setItem(data.opportunity);
-      if (isAuthenticated && (user?.role === 'job_seeker' || user?.role === 'admin')) {
+      const opportunity = data.opportunity;
+      setItem(opportunity);
+      const isPreview = opportunity?.is_open === false;
+      if (isPreview) {
+        setMatch(null);
+        setApplication(null);
+        setDocuments([]);
+      } else if (isAuthenticated && (user?.role === 'job_seeker' || user?.role === 'admin')) {
         const [matchResult, applications, docs] = await Promise.allSettled([
           careerApi.getMatch(kind, refId),
           careerApi.getApplications(),
@@ -223,7 +230,9 @@ export default function OpportunityDetail() {
   if (!item) return <EmptyState title="Opportunity not found" description="It may have closed or been removed." />;
 
   const requiredSkills = item.requirements?.skills || [];
-  const isCandidate = isAuthenticated && (user?.role === 'job_seeker' || user?.role === 'admin');
+  const isPreview = item.is_open === false;
+  const previewStatus = statusMeta(item.status === 'published' ? 'expired' : item.status);
+  const isCandidate = !isPreview && isAuthenticated && (user?.role === 'job_seeker' || user?.role === 'admin');
   const approvedCv = documents.some((doc) => doc.document_type === 'cv' && doc.status === 'approved');
   const approvedLetter = documents.some((doc) => doc.document_type === 'cover_letter' && doc.status === 'approved');
   const isExternal = item.apply?.mode === 'external';
@@ -247,11 +256,27 @@ export default function OpportunityDetail() {
         <ArrowLeft size={15} />Back to results
       </button>
 
+      {isPreview && (
+        <div className="mb-5 flex items-start gap-3 rounded-xl border border-[#E5C07B] bg-[#FFF8E6] px-4 py-3 text-sm text-[#6B4E16]">
+          <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+          <p>
+            <strong className="font-semibold">Preview only.</strong> This listing is not public
+            (status: {previewStatus.label}), so only the owning organisation and admins can see it.
+            Candidate actions such as saving, matching, applying and reporting are hidden.
+          </p>
+        </div>
+      )}
+
       <header className="career-card mb-6 p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-5">
           <div className="min-w-0 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
               <span className="career-chip career-chip-navy">{item.opportunity_type_label}</span>
+              {isPreview && (
+                <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${previewStatus.chip}`}>
+                  {previewStatus.label}
+                </span>
+              )}
               {item.source?.verified && <span className="career-chip career-chip-teal">Verified source</span>}
               {item.source?.is_external && <span className="career-chip career-chip-outline">External listing</span>}
             </div>
@@ -270,11 +295,15 @@ export default function OpportunityDetail() {
           <div className="flex flex-col items-end gap-3">
             {match && <MatchScore match={match} />}
             {match && <EligibilityBadge status={match.eligibility_status} compact />}
-            <SaveButton item={item} onChange={(saved, err) => err ? toast.error(err.message) : toast.success(saved ? 'Saved.' : 'Removed from saved.')} />
-            <ShareOpportunity item={item} />
+            {!isPreview && (
+              <>
+                <SaveButton item={item} onChange={(saved, err) => err ? toast.error(err.message) : toast.success(saved ? 'Saved.' : 'Removed from saved.')} />
+                <ShareOpportunity item={item} />
+              </>
+            )}
           </div>
         </div>
-        <div className="mt-7 flex flex-wrap gap-3 border-t border-[#E3E1DC] pt-6">
+        <div className={isPreview ? 'hidden' : 'mt-7 flex flex-wrap gap-3 border-t border-[#E3E1DC] pt-6'}>
           {!isAuthenticated && (
             <Link
               to="/login"
@@ -284,7 +313,7 @@ export default function OpportunityDetail() {
               Sign in to save, match and apply
             </Link>
           )}
-          {isAuthenticated && !isCandidate && (
+          {isAuthenticated && !isCandidate && !isPreview && (
             <p className="w-full rounded-xl bg-[#F1EFEB] px-4 py-3 text-sm text-[#5D6B7E]">
               Matching, documents and applications are available to candidate accounts.
             </p>
@@ -304,12 +333,12 @@ export default function OpportunityDetail() {
               <Send size={16} />{busy === 'submit' ? 'Submitting…' : 'Submit application'}
             </button>
           )}
-          {isExternal && applyUrl && (
+          {!isPreview && isExternal && applyUrl && (
             <a href={applyUrl} target="_blank" rel="noopener noreferrer" className="career-btn career-btn-teal" onClick={trackExternalClick}>
               Apply on Official Website<ArrowUpRight size={16} /><span className="sr-only"> (opens in a new tab)</span>
             </a>
           )}
-          {isExternal && !applyUrl && item.apply?.email && (
+          {!isPreview && isExternal && !applyUrl && item.apply?.email && (
             <a href={`mailto:${encodeURIComponent(item.apply.email)}`} className="career-btn career-btn-teal">
               Apply by email<Send size={16} />
             </a>
@@ -329,7 +358,7 @@ export default function OpportunityDetail() {
             </button>
           )}
         </div>
-        {isExternal && (
+        {!isPreview && isExternal && (
           <p className="mt-4 rounded-xl bg-[#FDEEE2] px-4 py-3 text-xs leading-relaxed text-[#8A4A16]">
             Opening the official website does not submit an application, and AfriTech Bridge cannot confirm receipt.
             Only you can record that you applied — that record is always labelled self-reported.
@@ -374,40 +403,45 @@ export default function OpportunityDetail() {
             )}
           </section>
 
-          {match ? <MatchBreakdown match={match} /> : (
+          {!isPreview && (match ? <MatchBreakdown match={match} /> : (
             <section className="career-card p-6 text-sm leading-relaxed text-[#5D6B7E]">
               Sign in with a candidate account to see your personalised, explainable match for this opportunity.
             </section>
-          )}
+          ))}
         </div>
 
         <aside className="space-y-5">
-          <section className="career-card p-5">
-            <h2 className="career-display text-lg text-[#0B1C3A]">Application checklist</h2>
-            <ul className="mt-4 space-y-3 text-sm">
-              <li className="flex items-center justify-between gap-2">
-                <span>Tailored CV</span>
-                <span className={`career-chip ${approvedCv ? 'career-chip-teal' : ''}`}>{approvedCv ? 'Approved' : documents.some((d) => d.document_type === 'cv') ? 'Draft' : 'Missing'}</span>
-              </li>
-              <li className="flex items-center justify-between gap-2">
-                <span>Cover letter</span>
-                <span className={`career-chip ${approvedLetter ? 'career-chip-teal' : ''}`}>{approvedLetter ? 'Approved' : documents.some((d) => d.document_type === 'cover_letter') ? 'Draft' : 'Missing'}</span>
-              </li>
-              <li className="flex items-center justify-between gap-2">
-                <span>Application record</span>
-                <span className="career-chip">{application ? APPLICATION_STATUS_LABELS[application.status] : 'Not started'}</span>
-              </li>
-            </ul>
-            <div className="mt-5 space-y-2">
-              <button type="button" className="career-btn career-btn-outline career-btn-sm w-full" onClick={() => generate('cv')} disabled={Boolean(busy)}>
-                <FileText size={14} />{busy === 'cv' ? 'Drafting…' : 'Draft tailored CV'}
-              </button>
-              <button type="button" className="career-btn career-btn-outline career-btn-sm w-full" onClick={() => generate('cover_letter')} disabled={Boolean(busy)}>
-                <FileText size={14} />{busy === 'cover_letter' ? 'Drafting…' : 'Draft cover letter'}
-              </button>
-            </div>
-            <p className="career-help mt-3">Documents are generated only from facts in your profile. Drafts are never submitted.</p>
-          </section>
+          {!isPreview && (
+            <>
+              <section className="career-card p-5">
+                <h2 className="career-display text-lg text-[#0B1C3A]">Application checklist</h2>
+                <ul className="mt-4 space-y-3 text-sm">
+                  <li className="flex items-center justify-between gap-2">
+                    <span>Tailored CV</span>
+                    <span className={`career-chip ${approvedCv ? 'career-chip-teal' : ''}`}>{approvedCv ? 'Approved' : documents.some((d) => d.document_type === 'cv') ? 'Draft' : 'Missing'}</span>
+                  </li>
+                  <li className="flex items-center justify-between gap-2">
+                    <span>Cover letter</span>
+                    <span className={`career-chip ${approvedLetter ? 'career-chip-teal' : ''}`}>{approvedLetter ? 'Approved' : documents.some((d) => d.document_type === 'cover_letter') ? 'Draft' : 'Missing'}</span>
+                  </li>
+                  <li className="flex items-center justify-between gap-2">
+                    <span>Application record</span>
+                    <span className="career-chip">{application ? APPLICATION_STATUS_LABELS[application.status] : 'Not started'}</span>
+                  </li>
+                </ul>
+                <div className="mt-5 space-y-2">
+                  <button type="button" className="career-btn career-btn-outline career-btn-sm w-full" onClick={() => generate('cv')} disabled={Boolean(busy)}>
+                    <FileText size={14} />{busy === 'cv' ? 'Drafting…' : 'Draft tailored CV'}
+                  </button>
+                  <button type="button" className="career-btn career-btn-outline career-btn-sm w-full" onClick={() => generate('cover_letter')} disabled={Boolean(busy)}>
+                    <FileText size={14} />{busy === 'cover_letter' ? 'Drafting…' : 'Draft cover letter'}
+                  </button>
+                </div>
+                <p className="career-help mt-3">Documents are generated only from facts in your profile. Drafts are never submitted.</p>
+              </section>
+
+            </>
+          )}
 
           <section className="career-card p-5">
             <h2 className="career-display text-lg text-[#0B1C3A]">How to apply</h2>
@@ -421,7 +455,7 @@ export default function OpportunityDetail() {
                   : 'Complete the application through AfriTech Bridge. Nothing is sent before you submit it.'}
               </p>
             )}
-            {applyUrl && (
+            {!isPreview && applyUrl && (
               <a href={applyUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1.5 break-all text-sm font-semibold text-[#146B5C] hover:underline">
                 Official application page <ExternalLink size={14} className="shrink-0" />
               </a>
@@ -429,7 +463,7 @@ export default function OpportunityDetail() {
             {item.apply?.email && (
               <p className="mt-2 break-all text-sm text-[#5D6B7E]">Application email: {item.apply.email}</p>
             )}
-            {!isExternal && !item.apply?.url && !item.apply?.email && (
+            {!isPreview && !isExternal && !item.apply?.url && !item.apply?.email && (
               <p className="mt-3 text-xs text-[#5D6B7E]">Use the application actions above to prepare and submit.</p>
             )}
           </section>
@@ -447,9 +481,11 @@ export default function OpportunityDetail() {
               )}
               {sourceUrl && <p className="text-xs">This is where the listing was found; it is not necessarily the application page.</p>}
             </div>
-            <button type="button" className="career-btn career-btn-ghost career-btn-sm mt-4 !px-0 text-[#B42318]" onClick={() => setModal('report')}>
-              <Flag size={14} />Report this opportunity
-            </button>
+            {!isPreview && (
+              <button type="button" className="career-btn career-btn-ghost career-btn-sm mt-4 !px-0 text-[#B42318]" onClick={() => setModal('report')}>
+                <Flag size={14} />Report this opportunity
+              </button>
+            )}
           </section>
         </aside>
       </div>

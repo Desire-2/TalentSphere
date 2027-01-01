@@ -265,14 +265,12 @@ export default function EmployerOpportunitiesPanel() {
                               <Pencil className="h-3.5 w-3.5" /> Edit
                             </Link>
                           )}
-                          {status === 'published' && (
-                            <Link
-                              to={item.url || `/discover/${item.kind}/${id}`}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#D9D5CC] px-2.5 py-1.5 text-xs font-medium text-[#33404F] hover:bg-[#F7F5F2]"
-                            >
-                              View <ArrowUpRight className="h-3.5 w-3.5" />
-                            </Link>
-                          )}
+                          <Link
+                            to={item.url || `/discover/${item.kind || 'job'}/${id}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#D9D5CC] px-2.5 py-1.5 text-xs font-medium text-[#33404F] hover:bg-[#F7F5F2]"
+                          >
+                            View <ArrowUpRight className="h-3.5 w-3.5" />
+                          </Link>
                           {extras.map((action) => {
                             const Icon = STATUS_ICONS[action.key] || PlayCircle;
                             return (

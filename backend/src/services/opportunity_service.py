@@ -30,7 +30,7 @@ from src.models.opportunity_platform import (
     OpportunityReport,
 )
 from src.models.scholarship import Scholarship, ScholarshipBookmark
-from src.models.user import db
+from src.models.user import EmployerProfile, db
 
 
 KIND_JOB = 'job'
@@ -1105,17 +1105,53 @@ def discover_opportunities(args, user=None):
 # Detail lookup and saving
 # ---------------------------------------------------------------------------
 
-def get_opportunity(kind, ref_id):
+def user_can_manage_opportunity(user, kind, record):
+    """Whether ``user`` may manage ``record`` (and preview it while non-public).
+
+    Mirrors the ownership rules used by the opportunity authoring endpoints:
+    admins manage everything, employers also manage their company's records,
+    and other privileged roles manage what they posted themselves.
+    """
+    if not user or record is None:
+        return False
+    role = getattr(user, 'role', None)
+    if role == 'admin':
+        return True
+    if getattr(record, 'posted_by', None) == getattr(user, 'id', None):
+        return True
+    if role == 'employer':
+        profile = EmployerProfile.query.filter_by(user_id=user.id).first()
+        company_id = profile.company_id if profile else None
+        if not company_id:
+            return False
+        if kind == KIND_JOB:
+            return getattr(record, 'company_id', None) == company_id
+        if kind == KIND_SCHOLARSHIP:
+            return getattr(record, 'organization_id', None) == company_id
+    return False
+
+
+def get_opportunity(kind, ref_id, user=None):
     if kind == KIND_JOB:
         job = db.session.get(Job, ref_id)
-        if not job or not job_is_open(job):
+        if not job:
             return None, None
-        return job, serialize_job(job)
+        is_open = job_is_open(job)
+        if not is_open and not user_can_manage_opportunity(user, KIND_JOB, job):
+            return None, None
+        data = serialize_job(job)
+        data['is_open'] = is_open
+        return job, data
     if kind == KIND_SCHOLARSHIP:
         scholarship = db.session.get(Scholarship, ref_id)
-        if not scholarship or not scholarship_is_open(scholarship):
+        if not scholarship:
             return None, None
-        return scholarship, serialize_scholarship(scholarship)
+        is_open = scholarship_is_open(scholarship)
+        if not is_open and not user_can_manage_opportunity(user, KIND_SCHOLARSHIP, scholarship):
+            return None, None
+        data = serialize_scholarship(scholarship)
+        data['is_open'] = is_open
+        return scholarship, data
     return None, None
 
 

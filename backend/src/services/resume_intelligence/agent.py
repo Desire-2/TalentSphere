@@ -50,12 +50,12 @@ RIE_INTENTS = ("resume_match", "resume_optimize", "cover_letter", "resume_rewrit
 
 _WORKSPACE_LINKS = {
     "home": "/career/resume-intelligence",
-    "match": "/career/resume-intelligence/match",
-    "reports": "/career/resume-intelligence/reports",
-    "optimize": "/career/resume-intelligence/optimize",
-    "builder": "/career/resume-intelligence/builder",
-    "cover_letters": "/career/resume-intelligence/cover-letters",
-    "documents": "/career/resume-intelligence/documents",
+    "match": "/career/resume-intelligence/match/new",
+    "reports": "/career/resume-intelligence",
+    "optimize": "/career/resume-intelligence/optimize/new",
+    "builder": "/career/resume-intelligence/cv/new",
+    "cover_letters": "/career/resume-intelligence/cover-letter/new",
+    "documents": "/career/documents",
 }
 
 # ---------------------------------------------------------------------------
@@ -183,6 +183,16 @@ def _mirror_context(conversation, context: ResumeAgentContext) -> None:
     ctx = _conversation_context(conversation)
     ctx["resume_intelligence"] = context.to_dict()
     conversation.context = json.dumps(ctx, ensure_ascii=False, default=str)
+
+
+def _section_filter_value(workspace: dict) -> Optional[str]:
+    data = workspace.get("data") if isinstance(workspace, dict) else None
+    raw = data.get("section_filter") if isinstance(data, dict) else None
+    if isinstance(raw, str):
+        return raw
+    if isinstance(raw, (list, tuple)) and raw:
+        return str(raw[0])
+    return None
 
 
 class ResumeAgentService:
@@ -440,7 +450,11 @@ class ResumeAgentService:
             **(extra or {}),
         }
         return {
-            "intent_workspace": {"type": "resume_context_required", "data": data},
+            "intent_workspace": {
+                "type": "resume_context_required",
+                "title": "Resume Intelligence — what I need from you",
+                "data": data,
+            },
             "reply": reply or text,
         }
 
@@ -449,6 +463,7 @@ class ResumeAgentService:
         usage = getattr(exc, "usage", {}) or {}
         return {
             "type": "resume_match_unavailable" if feature == "match_report" else "resume_entitlement_required",
+            "title": "Match report limit reached" if feature == "match_report" else "Upgrade for more AI actions",
             "meta": {"feature": feature},
             "data": {
                 "feature": feature,
@@ -516,6 +531,7 @@ class ResumeAgentService:
                         )
                     workspace = {
                         "type": "resume_context_required",
+                        "title": "Resume Intelligence — what I need from you",
                         "data": {"missing": missing, "links": _WORKSPACE_LINKS, **extra},
                     }
                 elif snapshot.requires_review:
@@ -525,6 +541,7 @@ class ResumeAgentService:
                     )
                     workspace = {
                         "type": "resume_context_required",
+                        "title": "Confirm the job description first",
                         "data": {
                             "missing": ["job_confirmation"],
                             "job_snapshot_id": snapshot.id,
@@ -550,6 +567,7 @@ class ResumeAgentService:
                         payload = report_payload(report_row, include_report=True)
                         workspace = {
                             "type": "resume_match",
+                            "title": f"Match report — {snapshot.title or 'your target role'}",
                             "meta": {
                                 "match_report_id": report_row.id,
                                 "resume_document_id": resume.id,
@@ -626,6 +644,7 @@ class ResumeAgentService:
                         )
                     workspace = {
                         "type": "resume_context_required",
+                        "title": "Resume Intelligence — what I need from you",
                         "data": {"missing": missing, "links": _WORKSPACE_LINKS, **extra},
                     }
                 elif snapshot.requires_review:
@@ -635,6 +654,7 @@ class ResumeAgentService:
                     )
                     workspace = {
                         "type": "resume_context_required",
+                        "title": "Confirm the job description first",
                         "data": {
                             "missing": ["job_confirmation"],
                             "job_snapshot_id": snapshot.id,
@@ -709,6 +729,7 @@ class ResumeAgentService:
                     payload["report"] = _loads(session.after_report_json, {})
                     workspace = {
                         "type": "resume_optimization",
+                        "title": f"Optimization session — {snapshot.title or 'your target role'}",
                         "meta": {
                             "session_id": session.id,
                             "match_report_id": session.match_report_id,
@@ -772,6 +793,7 @@ class ResumeAgentService:
                     code = getattr(exc, "code", "COVER_LETTER_ERROR")
                     workspace = {
                         "type": "resume_context_required",
+                        "title": "Cover letter — what I need from you",
                         "data": {
                             "missing": ["cover_letter_inputs"],
                             "message": str(exc),
@@ -785,6 +807,7 @@ class ResumeAgentService:
                     meta = created.get("metadata") or {}
                     workspace = {
                         "type": "cover_letter",
+                        "title": document.get("title") or "Cover letter draft",
                         "meta": {
                             "cover_letter_id": document.get("id"),
                             "resume_document_id": resume_doc.id if resume_doc else None,
@@ -841,12 +864,13 @@ class ResumeAgentService:
             code = getattr(exc, "code", "RIE_ERROR")
             workspace = {
                 "type": "resume_context_required",
+                "title": "Resume Intelligence — request failed",
                 "data": {"missing": [], "message": str(exc), "code": code, "links": _WORKSPACE_LINKS},
             }
             reply = f"I could not complete that request: {exc}"
 
         # Persist working context and reply.
-        if workspace.get("type") in ("resume_match_report", "resume_optimization", "cover_letter"):
+        if workspace.get("type") in ("resume_match", "resume_optimization", "cover_letter"):
             context = cls.update_context(
                 user_id, conv_id, conversation=conversation, commit=False, **context_updates
             )
@@ -886,7 +910,7 @@ class ResumeAgentService:
             "context": context_payload,
             "payload": payload,
             "latency_ms": int((time.perf_counter() - started) * 1000),
-            "section_filter": (workspace.get("data") or {}).get("section_filter") if isinstance(workspace.get("data"), dict) else None,
+            "section_filter": _section_filter_value(workspace),
         }
 
     # ---- context sync from studio actions -------------------------------

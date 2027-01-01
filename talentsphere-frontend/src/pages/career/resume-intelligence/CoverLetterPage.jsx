@@ -59,6 +59,11 @@ export default function CoverLetterPage() {
   const [draft, setDraft] = useState({ name: '', content: '' });
   const [action, setAction] = useState('rewrite');
   const [tone, setTone] = useState('professional');
+  const [opportunityNote, setOpportunityNote] = useState(null);
+
+  // Deep link from an opportunity page: ?opportunity=job&opportunity_ref=123
+  const oppKind = search.get('opportunity');
+  const oppRef = search.get('opportunity_ref') || search.get('ref');
 
   const load = async () => {
     setLoading(true); setError(null);
@@ -81,6 +86,31 @@ export default function CoverLetterPage() {
     finally { setLoading(false); }
   };
   useEffect(() => { load(); }, [id]); // eslint-disable-line
+
+  useEffect(() => {
+    if (!isNew || !oppRef) return undefined;
+    let active = true;
+    (async () => {
+      try {
+        const snap = await resumeIntelligenceService.createJobSnapshot({
+          source_type: 'OPPORTUNITY',
+          opportunity_kind: oppKind || 'job',
+          opportunity_ref_id: Number(oppRef),
+        });
+        const s = snap?.snapshot || snap;
+        if (active && s?.id) {
+          setForm((f) => ({
+            ...f,
+            job_snapshot_id: f.job_snapshot_id || String(s.id),
+            company_name: f.company_name || s.company || s.company_name || '',
+            role_title: f.role_title || s.title || '',
+          }));
+          setOpportunityNote(s);
+        }
+      } catch { /* non-fatal: the user can pick a job manually */ }
+    })();
+    return () => { active = false; };
+  }, [isNew, oppRef, oppKind]);
 
   const create = async (e) => {
     e?.preventDefault();
@@ -169,6 +199,12 @@ export default function CoverLetterPage() {
           <p>Generated from your real CV/profile and the target role. Specific, grounded, and easy to edit. No invented achievements.</p>
         </div>
         <div className="ri-card" style={{ marginTop: 16, maxWidth: 900 }}>
+          {opportunityNote && (
+            <div className="ri-info" style={{ marginBottom: 12 }}>
+              Linked to your TalentSphere opportunity: <strong>{opportunityNote.title || opportunityNote.opportunity_title || `#${oppRef}`}</strong>
+              {opportunityNote.company ? ` at ${opportunityNote.company}` : ''}. Role and company were prefilled from the listing — edit if needed.
+            </div>
+          )}
           <form className="ri-stack" onSubmit={create}>
             <div className="ri-grid ri-grid-2">
               <div className="ri-field"><label>CV (recommended)</label><select className="ri-select" value={form.resume_document_id} onChange={(e)=>setForm({...form,resume_document_id:e.target.value})}><option value="">Select a CV…</option>{docs.map(d=><option key={d.id} value={d.id}>{d.title || d.name || `CV #${d.id}`}</option>)}</select></div>

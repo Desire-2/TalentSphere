@@ -14,10 +14,10 @@ import {
 import '../../styles/career-studio.css';
 
 const SECTIONS = [
-  { to: '/jobseeker/career-agent', label: 'Studio', icon: LayoutGrid, end: true },
-  { to: '/jobseeker/career-agent/documents', label: 'Documents', icon: FileText },
-  { to: '/jobseeker/career-agent/templates', label: 'Templates', icon: FolderOpen },
-  { to: '/jobseeker/career-agent/plan', label: 'Plan & usage', icon: Wallet },
+  { to: '/career/career-agent', label: 'Studio', icon: LayoutGrid, end: true },
+  { to: '/career/career-agent/documents', label: 'Documents', icon: FileText },
+  { to: '/career/career-agent/templates', label: 'Templates', icon: FolderOpen },
+  { to: '/career/career-agent/plan', label: 'Plan & usage', icon: Wallet },
 ];
 
 function NotificationBell() {
@@ -87,13 +87,13 @@ function TaskBar() {
   const stages = generating.stages || [];
   const completed = stages.filter((stage) => generationStatus(stage.status) === 'SUCCESS').length;
   const active = stages.find((stage) => generationStatus(stage.status) === 'PROCESSING');
-  const onDashboard = location.pathname === '/jobseeker/career-agent';
+  const onDashboard = location.pathname === '/career/career-agent';
   const label = status === 'FAILED'
     ? (generating.error_message || 'Generation stopped')
     : active?.display_name || (status === 'PENDING' ? 'Waiting for the background worker' : 'Preparing your documents');
 
   return (
-    <NavLink to="/jobseeker/career-agent" className={cn('cs-taskbar', status === 'FAILED' && 'cs-taskbar--failed')}>
+    <NavLink to="/career/career-agent" className={cn('cs-taskbar', status === 'FAILED' && 'cs-taskbar--failed')}>
       <span className="cs-taskbar-mark">
         {status === 'FAILED' ? <CheckCircle2 size={15} /> : <Loader2 size={15} className="cs-spin" />}
       </span>
@@ -119,7 +119,7 @@ function StudioChrome() {
   const [paymentNote, setPaymentNote] = useState(null);
   const focusedRef = useRef(null);
 
-  // Payment return lands on /jobseeker/career-agent?checkout_reference=… —
+  // Payment return lands on /career/career-agent?checkout_reference=… —
   // verify server-side before the plan unlocks.
   useEffect(() => {
     const queryReference = params.get('provider_reference') || params.get('checkout_reference');
@@ -185,7 +185,7 @@ function StudioChrome() {
           <div className="cs-head-actions">
             <UsageChip />
             <NotificationBell />
-            <button type="button" className="cs-btn cs-btn--primary" onClick={() => navigate('/jobseeker/career-agent/new')}>
+            <button type="button" className="cs-btn cs-btn--primary" onClick={() => navigate('/career/career-agent/new')}>
               <Sparkles size={15} /> New document
             </button>
           </div>

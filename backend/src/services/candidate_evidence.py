@@ -7,6 +7,8 @@ generation can make intelligent decisions about what to include, emphasize, or q
 
 from __future__ import annotations
 
+import json
+
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Set
@@ -15,6 +17,39 @@ from enum import Enum
 from src.models.user import User, JobSeekerProfile
 from src.models.profile_extensions import WorkExperience, Education, Certification, Project
 from src.services.career_agent.document_extraction import PrivateCareerFileStore
+
+
+def _iso_date(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    if hasattr(value, "isoformat"):
+        try:
+            return value.isoformat()
+        except Exception:
+            pass
+    return str(value)
+
+
+def _as_list(value: Any) -> List[str]:
+    """Normalize JSON arrays, comma-separated strings, or lists into strings."""
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple, set)):
+        return [str(item).strip() for item in value if str(item).strip()]
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return []
+        try:
+            parsed = json.loads(text)
+        except (TypeError, ValueError):
+            parsed = None
+        if isinstance(parsed, list):
+            return [str(item).strip() for item in parsed if str(item).strip()]
+        if parsed is None:
+            return [part.strip() for part in text.split(",") if part.strip()]
+    return []
+
 
 
 class EvidenceStatus(str, Enum):
@@ -157,75 +192,88 @@ class CandidateEvidenceProfileBuilder:
 
     def build_from_talent_passport(self, user: User, profile: JobSeekerProfile) -> "CandidateEvidenceProfileBuilder":
         """Extract evidence from Talent Passport (core profile)."""
+        def _get(obj, *names, default=None):
+            for name in names:
+                value = getattr(obj, name, None)
+                if value not in (None, ""):
+                    return value
+            return default
+
         # Identity
+        full_name = f"{user.first_name or ''} {user.last_name or ''}".strip()
         self.profile.identity = {
-            "name": f"{user.first_name or ''} {user.last_name or ''}".strip(),
-            "email": user.email,
+            "name": full_name,
+            "email": getattr(user, 'email', None),
             "phone": getattr(user, 'phone', None),
-            "location": profile.location,
-            "linkedin_url": profile.linkedin_url,
-            "github_url": profile.github_url,
-            "portfolio_url": profile.portfolio_url,
-            "website_url": profile.website_url,
+            "location": _get(profile, "location", "preferred_location"),
+            "linkedin_url": _get(profile, "linkedin_url"),
+            "github_url": _get(profile, "github_url"),
+            "portfolio_url": _get(profile, "portfolio_url"),
+            "website_url": _get(profile, "website_url"),
         }
 
         # Professional identity
+        technical_skills = _as_list(_get(profile, "technical_skills"))
+        soft_skills = _as_list(_get(profile, "soft_skills"))
         self.profile.professional_identity = {
-            "professional_title": profile.professional_title,
-            "desired_position": profile.desired_position,
-            "years_of_experience": profile.years_of_experience,
-            "career_level": profile.career_level,
-            "professional_summary": profile.professional_summary,
-            "preferred_industries": profile.preferred_industries,
-            "soft_skills": profile.soft_skills,
-            "technical_skills": profile.technical_skills,
+            "professional_title": _get(profile, "professional_title"),
+            "desired_position": _get(profile, "desired_position"),
+            "years_of_experience": _get(profile, "years_of_experience", default=0),
+            "career_level": _get(profile, "career_level"),
+            "professional_summary": _get(profile, "professional_summary"),
+            "preferred_industries": _get(profile, "preferred_industries"),
+            "soft_skills": soft_skills,
+            "technical_skills": technical_skills,
         }
 
         # Core skills as verified evidence
-        if profile.technical_skills:
-            skills_list = [s.strip() for s in profile.technical_skills.split(",") if s.strip()]
-            for skill in skills_list:
-                self.profile.evidence_sources.append(EvidenceItem(
-                    evidence_id=self._next_evidence_id("skill"),
-                    category=EvidenceCategory.SKILL,
-                    status=EvidenceStatus.VERIFIED,
-                    source="talent_passport",
-                    payload={"skill": skill, "type": "technical"},
-                    confidence=0.9,
-                    verified_by_user=True,
-                    tags=["technical", "self_reported"],
-                ))
+        for skill in technical_skills:
+            self.profile.evidence_sources.append(EvidenceItem(
+                evidence_id=self._next_evidence_id("skill"),
+                category=EvidenceCategory.SKILL,
+                status=EvidenceStatus.VERIFIED,
+                source="talent_passport",
+                payload={"skill": skill, "type": "technical"},
+                confidence=0.9,
+                verified_by_user=True,
+                tags=["technical", "self_reported"],
+            ))
 
-        if profile.soft_skills:
-            skills_list = [s.strip() for s in profile.soft_skills.split(",") if s.strip()]
-            for skill in skills_list:
-                self.profile.evidence_sources.append(EvidenceItem(
-                    evidence_id=self._next_evidence_id("skill"),
-                    category=EvidenceCategory.SKILL,
-                    status=EvidenceStatus.VERIFIED,
-                    source="talent_passport",
-                    payload={"skill": skill, "type": "soft"},
-                    confidence=0.8,
-                    verified_by_user=True,
-                    tags=["soft", "self_reported"],
-                ))
+        for skill in soft_skills:
+            self.profile.evidence_sources.append(EvidenceItem(
+                evidence_id=self._next_evidence_id("skill"),
+                category=EvidenceCategory.SKILL,
+                status=EvidenceStatus.VERIFIED,
+                source="talent_passport",
+                payload={"skill": skill, "type": "soft"},
+                confidence=0.8,
+                verified_by_user=True,
+                tags=["soft", "self_reported"],
+            ))
 
         return self
 
     def build_from_work_experiences(self, experiences: List[WorkExperience]) -> "CandidateEvidenceProfileBuilder":
         """Extract evidence from work experiences."""
         for exp in experiences:
+            title = getattr(exp, "job_title", None) or getattr(exp, "title", None)
+            company = getattr(exp, "company_name", None) or getattr(exp, "company", None)
+            location = getattr(exp, "company_location", None) or getattr(exp, "location", None)
+            achievements = _as_list(getattr(exp, "achievements", None))
+            technologies = _as_list(
+                getattr(exp, "technologies_used", None) or getattr(exp, "technologies", None)
+            )
             evidence_id = self._next_evidence_id("exp")
             payload = {
-                "company": exp.company_name,
-                "title": exp.job_title,
-                "location": exp.location,
-                "start_date": exp.start_date.isoformat() if exp.start_date else None,
-                "end_date": exp.end_date.isoformat() if exp.end_date else None,
-                "is_current": exp.is_current,
-                "description": exp.description,
-                "achievements": exp.achievements or [],
-                "technologies": exp.technologies or [],
+                "company": company,
+                "title": title,
+                "location": location,
+                "start_date": _iso_date(getattr(exp, "start_date", None)),
+                "end_date": _iso_date(getattr(exp, "end_date", None)),
+                "is_current": getattr(exp, "is_current", False),
+                "description": getattr(exp, "description", None),
+                "achievements": achievements,
+                "technologies": technologies,
             }
             self.profile.evidence_sources.append(EvidenceItem(
                 evidence_id=evidence_id,
@@ -239,18 +287,17 @@ class CandidateEvidenceProfileBuilder:
             ))
 
             # Extract skills from technologies as inferred evidence
-            if exp.technologies:
-                for tech in exp.technologies:
-                    self.profile.evidence_sources.append(EvidenceItem(
-                        evidence_id=self._next_evidence_id("skill"),
-                        category=EvidenceCategory.SKILL,
-                        status=EvidenceStatus.INFERRED,
-                        source="employment_context",
-                        payload={"skill": tech, "type": "technical", "context": exp.job_title},
-                        confidence=0.7,
-                        tags=["technical", "inferred_from_experience"],
-                        related_evidence_ids=[evidence_id],
-                    ))
+            for tech in technologies:
+                self.profile.evidence_sources.append(EvidenceItem(
+                    evidence_id=self._next_evidence_id("skill"),
+                    category=EvidenceCategory.SKILL,
+                    status=EvidenceStatus.INFERRED,
+                    source="employment_context",
+                    payload={"skill": tech, "type": "technical", "context": title},
+                    confidence=0.7,
+                    tags=["technical", "inferred_from_experience"],
+                    related_evidence_ids=[evidence_id],
+                ))
 
         return self
 
@@ -258,15 +305,19 @@ class CandidateEvidenceProfileBuilder:
         """Extract evidence from education records."""
         for edu in educations:
             payload = {
-                "institution": edu.institution,
-                "degree": edu.degree,
-                "field_of_study": edu.field_of_study,
-                "location": edu.location,
-                "start_date": edu.start_date.isoformat() if edu.start_date else None,
-                "end_date": edu.end_date.isoformat() if edu.end_date else None,
-                "gpa": edu.gpa,
-                "honors": edu.honors,
-                "description": edu.description,
+                "institution": getattr(edu, "institution_name", None) or getattr(edu, "institution", None),
+                "degree": (
+                    getattr(edu, "degree_title", None)
+                    or getattr(edu, "degree", None)
+                    or getattr(edu, "degree_type", None)
+                ),
+                "field_of_study": getattr(edu, "field_of_study", None),
+                "location": getattr(edu, "institution_location", None) or getattr(edu, "location", None),
+                "start_date": _iso_date(getattr(edu, "start_date", None)),
+                "end_date": _iso_date(getattr(edu, "end_date", None)),
+                "gpa": getattr(edu, "gpa", None),
+                "honors": getattr(edu, "honors", None),
+                "description": getattr(edu, "description", None),
             }
             self.profile.evidence_sources.append(EvidenceItem(
                 evidence_id=self._next_evidence_id("edu"),
@@ -285,11 +336,13 @@ class CandidateEvidenceProfileBuilder:
         for cert in certifications:
             payload = {
                 "name": cert.name,
-                "issuer": cert.issuer,
-                "date_obtained": cert.date_obtained.isoformat() if cert.date_obtained else None,
-                "expiry_date": cert.expiry_date.isoformat() if cert.expiry_date else None,
-                "credential_id": cert.credential_id,
-                "credential_url": cert.credential_url,
+                "issuer": getattr(cert, "issuing_organization", None) or getattr(cert, "issuer", None),
+                "date_obtained": _iso_date(
+                    getattr(cert, "issue_date", None) or getattr(cert, "date_obtained", None)
+                ),
+                "expiry_date": _iso_date(getattr(cert, "expiry_date", None)),
+                "credential_id": getattr(cert, "credential_id", None),
+                "credential_url": getattr(cert, "credential_url", None),
             }
             self.profile.evidence_sources.append(EvidenceItem(
                 evidence_id=self._next_evidence_id("cert"),
@@ -309,12 +362,18 @@ class CandidateEvidenceProfileBuilder:
             payload = {
                 "name": proj.name,
                 "description": proj.description,
-                "technologies": proj.technologies or [],
-                "url": proj.url,
-                "start_date": proj.start_date.isoformat() if proj.start_date else None,
-                "end_date": proj.end_date.isoformat() if proj.end_date else None,
-                "role": proj.role,
-                "outcomes": proj.outcomes,
+                "technologies": _as_list(
+                    getattr(proj, "technologies_used", None) or getattr(proj, "technologies", None)
+                ),
+                "url": (
+                    getattr(proj, "project_url", None)
+                    or getattr(proj, "url", None)
+                    or getattr(proj, "github_url", None)
+                ),
+                "start_date": _iso_date(getattr(proj, "start_date", None)),
+                "end_date": _iso_date(getattr(proj, "end_date", None)),
+                "role": getattr(proj, "role", None),
+                "outcomes": getattr(proj, "outcomes", None),
             }
             self.profile.evidence_sources.append(EvidenceItem(
                 evidence_id=self._next_evidence_id("proj"),

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
-  ArrowUpRight, Bookmark, Check, FileText, Lightbulb, ListChecks, MessageSquareText,
-  Plus, Send, ShieldCheck, X,
+  ArrowUpRight, Bookmark, Check, FileText, Lightbulb, ListChecks, Mail, MessageSquareText,
+  Plus, ScanSearch, Send, ShieldCheck, Sparkles, Wand2, X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -17,7 +17,22 @@ const QUICK_PROMPTS = [
   'What are my skill gaps?',
   'Show my application status',
   'Explain how matching works',
+  'Match my CV to this job',
+  'Optimize my CV for a role',
+  'Draft a cover letter',
 ];
+
+// Labels for the missing-context chips the Resume Intelligence agent returns.
+const RIE_MISSING_LABELS = {
+  resume_document_id: 'Choose a CV',
+  resume: 'Choose a CV',
+  job_snapshot_id: 'Add a job description',
+  job: 'Add a job description',
+  job_confirmation: 'Confirm the extracted job text',
+  cover_letter_inputs: 'Provide the role and company',
+  match_report: 'Run a match first',
+  optimization_session: 'Open an optimization session',
+};
 
 function ActionCard({ action, onDecision, busy }) {
   if (!action) return null;
@@ -51,6 +66,186 @@ function ActionCard({ action, onDecision, busy }) {
       <p className="career-help mt-3">The agent cannot make this change without your confirmation.</p>
     </div>
   );
+}
+
+function RiLink({ to, children, primary = false }) {
+  if (!to) return null;
+  return (
+    <Link to={to} className={`career-btn career-btn-sm ${primary ? 'career-btn-primary' : 'career-btn-outline'}`}>
+      {children}
+    </Link>
+  );
+}
+
+function RiWorkspacePanel({ workspace }) {
+  const type = workspace.type;
+  const data = workspace.data || {};
+  const meta = workspace.meta || {};
+  const links = data.links || {};
+
+  if (type === 'resume_context_required') {
+    const missing = data.missing || [];
+    return (
+      <div className="space-y-5">
+        <div className="career-card p-5">
+          <h3 className="career-display text-lg text-[#0B1C3A]">I need a little more to help with that</h3>
+          {data.message && <p className="mt-2 text-sm leading-relaxed text-[#5D6B7E]">{data.message}</p>}
+          {missing.length > 0 && (
+            <ul className="mt-4 space-y-2">
+              {missing.map((item) => (
+                <li key={item} className="flex items-center gap-2 text-sm font-semibold text-[#33404F]">
+                  <X size={15} className="text-[#F07C2E]" />{RIE_MISSING_LABELS[item] || String(item).replace(/_/g, ' ')}
+                </li>
+              ))}
+            </ul>
+          )}
+          {data.job_title && (
+            <p className="mt-3 text-sm text-[#5D6B7E]">Job: <strong className="text-[#0B1C3A]">{data.job_title}</strong>{data.job_snapshot_id ? ' (needs confirmation)' : ''}</p>
+          )}
+          <div className="mt-5 flex flex-wrap gap-2">
+            <RiLink to={links.builder || '/career/resume-intelligence/cv/new'}>Upload or build a CV</RiLink>
+            <RiLink to={links.home || '/career/resume-intelligence'} primary>Add a job description</RiLink>
+          </div>
+        </div>
+        <p className="text-xs leading-relaxed text-[#5D6B7E]">
+          Scores and drafts are grounded only in your verified TalentSphere facts. Nothing is invented.
+        </p>
+      </div>
+    );
+  }
+
+  if (type === 'resume_match') {
+    const report = data.report || {};
+    const summary = report.summary || {};
+    const score = Math.round(meta.overall_score ?? report.overall_score ?? summary.overall ?? 0);
+    const recommendations = data.recommendations || report.recommendations || [];
+    return (
+      <div className="space-y-5">
+        <div className="career-card bg-[#0B1C3A] p-6 text-white">
+          <p className="career-section-title !text-[#8FA3BE]">Match report</p>
+          <div className="mt-3 flex items-center gap-4">
+            <div className="flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-full border-4 border-[#3ECFB2]">
+              <strong className="text-2xl">{score}</strong>
+              <span className="text-[10px] uppercase tracking-wide text-[#8FA3BE]">score</span>
+            </div>
+            <div>
+              <h3 className="career-display text-xl">{meta.job_title || report.job_title || 'Target role'}</h3>
+              <p className="mt-1 text-sm text-[#B9C7DA]">
+                {meta.company_name || report.job_company || 'Company not specified'} · CV: {report.document_title || 'your resume'}
+              </p>
+              {summary.band_label && <p className="mt-2 text-sm font-semibold text-[#3ECFB2]">{summary.band_label}</p>}
+            </div>
+          </div>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <RiLink to={links.report || `/career/resume-intelligence/match/${report.id || meta.match_report_id || ''}`} primary>
+              <ScanSearch size={14} />Open full report
+            </RiLink>
+            {links.optimize && <RiLink to={links.optimize}><Wand2 size={14} />Optimize the CV</RiLink>}
+          </div>
+        </div>
+        {recommendations.length > 0 && (
+          <div className="career-card bg-[#E3F7F1] p-5">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-[#0B1C3A]"><Lightbulb size={16} />Top suggestions</h3>
+            <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-[#33404F]">
+              {recommendations.slice(0, 5).map((rec) => <li key={rec.id || rec.what}>{rec.what || rec.improve || rec}</li>)}
+            </ul>
+          </div>
+        )}
+        <p className="text-xs leading-relaxed text-[#5D6B7E]">
+          This is an independent TalentSphere estimate from the resume and job description you provided — not an employer ATS score.
+        </p>
+      </div>
+    );
+  }
+
+  if (type === 'resume_optimization') {
+    const session = data.session || {};
+    const before = Math.round(meta.current_score ?? session.before_score ?? 0);
+    const after = Math.round(meta.overall_score ?? session.after_score ?? before);
+    const suggestions = data.suggestions || session.proposals || [];
+    return (
+      <div className="space-y-5">
+        <div className="career-card p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="career-section-title">Optimization session</p>
+              <h3 className="career-display mt-1 text-lg text-[#0B1C3A]">{meta.job_title || session.job_title || 'Target role'}</h3>
+            </div>
+            <span className="career-chip career-chip-navy">{session.status || 'ACTIVE'}</span>
+          </div>
+          <div className="mt-4 flex items-center gap-3 text-sm">
+            <span className="career-chip career-chip-outline">{before} / 100 before</span>
+            <ArrowUpRight size={16} className="text-[#5D6B7E]" />
+            <span className="career-chip career-chip-teal">{after} / 100 after accepted changes</span>
+          </div>
+          <p className="mt-3 text-sm leading-relaxed text-[#5D6B7E]">
+            {suggestions.length} reviewable suggestion(s). Your original CV is never changed until you accept suggestions and commit.
+          </p>
+          <div className="mt-4">
+            <RiLink to={links.optimize || `/career/resume-intelligence/optimize/${session.id || meta.session_id || ''}`} primary>
+              <Wand2 size={14} />Review suggestions
+            </RiLink>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (type === 'cover_letter') {
+    const document = data.document || {};
+    const paragraphs = document.content?.body?.paragraphs || [];
+    const placeholders = data.placeholders || [];
+    return (
+      <div className="space-y-5">
+        <div className="career-card p-5">
+          <p className="career-section-title">Cover letter draft</p>
+          <h3 className="career-display mt-1 text-lg text-[#0B1C3A]">{document.title || 'Cover letter'}</h3>
+          {paragraphs.length > 0 && (
+            <p className="mt-3 line-clamp-4 text-sm leading-relaxed text-[#5D6B7E]">
+              {paragraphs.map((p) => p.text).join(' ')}
+            </p>
+          )}
+          {placeholders.length > 0 && (
+            <div className="mt-3 rounded-lg bg-[#FFF1E8] p-3 text-xs leading-relaxed text-[#C45A11]">
+              <strong>Placeholders to complete:</strong> {placeholders.join(', ')}
+            </div>
+          )}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <RiLink to={links.cover_letter || `/career/resume-intelligence/cover-letter/${document.id || meta.cover_letter_id || ''}`} primary>
+              <Mail size={14} />Open and edit
+            </RiLink>
+          </div>
+        </div>
+        <p className="text-xs leading-relaxed text-[#5D6B7E]">
+          Grounded in your verified facts. Review every paragraph before sending — the agent never invents experience.
+        </p>
+      </div>
+    );
+  }
+
+  if (type === 'resume_match_unavailable' || type === 'resume_entitlement_required') {
+    const usage = data.usage || {};
+    return (
+      <div className="space-y-5">
+        <div className="career-card bg-[#FFF1E8] p-5">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-[#C45A11]"><Sparkles size={16} />Monthly allowance reached</h3>
+          <p className="mt-2 text-sm leading-relaxed text-[#33404F]">{data.message || 'You have reached the free monthly limit.'}</p>
+          {Object.keys(usage).length > 0 && (
+            <pre className="mt-3 max-h-32 overflow-auto whitespace-pre-wrap rounded-lg bg-white/70 p-3 text-xs text-[#33404F]">{JSON.stringify(usage, null, 2)}</pre>
+          )}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <RiLink to="/career/career-agent/plan" primary>See plans</RiLink>
+            <RiLink to={links.home || '/career/resume-intelligence'}>Back to Resume Intelligence</RiLink>
+          </div>
+        </div>
+        <p className="text-xs leading-relaxed text-[#5D6B7E]">
+          Deterministic tools — manual edits, version history, exports and ATS structure checks — stay free and unlimited.
+        </p>
+      </div>
+    );
+  }
+
+  return null;
 }
 
 function WorkspacePanel({ workspace, action, onDecision, busy, capabilities }) {
@@ -89,6 +284,30 @@ function WorkspacePanel({ workspace, action, onDecision, busy, capabilities }) {
             ]).map((item) => <li key={item}>{item}</li>)}
             <li>Your profile is never changed silently: review and approve any proposed changes.</li>
           </ul>
+        </div>
+      </div>
+    );
+  }
+
+  const RIE_TYPES = [
+    'resume_context_required', 'resume_match', 'resume_optimization',
+    'cover_letter', 'resume_match_unavailable', 'resume_entitlement_required',
+  ];
+  if (RIE_TYPES.includes(workspace.type)) {
+    return (
+      <div className="space-y-5">
+        <div>
+          <p className="career-section-title">Resume Intelligence</p>
+          <h2 className="career-display mt-1 text-2xl text-[#0B1C3A]">{workspace.title || 'Your document workspace'}</h2>
+        </div>
+        <RiWorkspacePanel workspace={workspace} />
+        <div className="flex flex-wrap gap-3 text-xs text-[#5D6B7E]">
+          <Link to="/career/resume-intelligence" className="inline-flex items-center gap-1.5 font-semibold text-[#1F9C86]">
+            <Sparkles size={13} />Open Resume Intelligence workspace
+          </Link>
+          <Link to="/career/documents" className="inline-flex items-center gap-1.5 font-semibold text-[#1F9C86]">
+            <FileText size={13} />Document library
+          </Link>
         </div>
       </div>
     );

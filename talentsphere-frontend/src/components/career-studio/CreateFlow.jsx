@@ -192,7 +192,7 @@ export function CreateFlow() {
       await startGeneration(payload);
       idempotencyKeyRef.current = `pkg-${crypto.randomUUID()}`;
       toast.success('Generation started. Your documents are being prepared.');
-      navigate('/jobseeker/career-agent');
+      navigate('/career/career-agent');
     } catch (generateError) {
       if (generateError.status === 402) {
         setShowPaywall(true);
@@ -213,7 +213,7 @@ export function CreateFlow() {
   return (
     <div className="cs-page">
       <div className="cs-flow-head">
-        <Link className="cs-back" to="/jobseeker/career-agent"><ArrowLeft size={15} /> Studio</Link>
+        <Link className="cs-back" to="/career/career-agent"><ArrowLeft size={15} /> Studio</Link>
         <div>
           <SectionLabel>New document package</SectionLabel>
           <h1>Prepare a tailored package</h1>

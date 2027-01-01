@@ -653,8 +653,8 @@ export function DocumentEditor() {
   if (loadError || !doc) {
     return (
       <div className="cs-page">
-        <Banner kind="error" onDismiss={() => navigate('/jobseeker/career-agent/documents')}>{loadError || 'Document not found.'}</Banner>
-        <button type="button" className="cs-btn cs-btn--quiet" onClick={() => navigate('/jobseeker/career-agent/documents')}>
+        <Banner kind="error" onDismiss={() => navigate('/career/career-agent/documents')}>{loadError || 'Document not found.'}</Banner>
+        <button type="button" className="cs-btn cs-btn--quiet" onClick={() => navigate('/career/career-agent/documents')}>
           <ArrowLeft size={15} /> Back to documents
         </button>
       </div>
@@ -669,7 +669,7 @@ export function DocumentEditor() {
       <div className="cs-editor-bar">
         <div className="cs-editor-bar-inner">
           <div className="cs-editor-title">
-            <button type="button" className="cs-back" onClick={() => navigate('/jobseeker/career-agent/documents')}>
+            <button type="button" className="cs-back" onClick={() => navigate('/career/career-agent/documents')}>
               <ArrowLeft size={15} /> Documents
             </button>
             <div className="cs-editor-title-row">

@@ -297,7 +297,11 @@ def _apply_payload(job, data, user):
 
     details = data.get('details') or {}
     payload = dict(data)
-    payload.setdefault('status', job.status or 'draft')
+    if payload.get('status') is None:
+        # Existing drafts may stay incomplete while edited; a brand-new
+        # record without an explicit draft status must satisfy the full
+        # category schema (the route stores it as a draft only after checks).
+        payload['status'] = (job.status or 'draft') if getattr(job, 'id', None) is not None else None
     payload.setdefault('employment_type', EMPLOYMENT_TYPE_BY_OPPORTUNITY[opportunity_type])
     payload.setdefault('experience_level', 'entry')
     validation = validate_opportunity_payload(payload, opportunity_type)

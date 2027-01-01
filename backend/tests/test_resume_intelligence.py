@@ -1735,6 +1735,39 @@ class TestCoverLetters:
         assert exported.status_code == 200
         assert exported.data[:2] == b"PK"
 
+    def test_letter_update_attributes_and_versions_payload(self, client, fresh_user):
+        token = fresh_user()["token"]
+        document_id = _make_document(client, token, content=STRONG_RESUME)
+        snapshot_id = _make_snapshot(client, token)
+        letter = self._letter(client, token, resume_document_id=document_id, job_snapshot_id=snapshot_id)
+        letter_id = letter["document"]["id"]
+
+        updated = client.put(
+            f"{API}/cover-letters/{letter_id}",
+            headers=_auth(token),
+            json={"title": "My Targeted Letter", "template_key": "modern_professional", "accent_color": "#0B1C3A"},
+        )
+        assert updated.status_code == 200, _json(updated)
+        data = _json(updated)
+        assert data["success"] is True
+        assert data["document"]["title"] == "My Targeted Letter"
+        assert data["document"]["template_key"] == "modern_professional"
+        assert data["document"]["accent_color"] == "#0B1C3A"
+        assert isinstance(data["versions"], list)
+        assert data["ats"]
+
+        # Summary exposes the job's company/role for the library display.
+        listing = client.get(f"{API}/documents", headers=_auth(token))
+        assert listing.status_code == 200, _json(listing)
+        row = next(item for item in _json(listing)["documents"] if item["id"] == letter_id)
+        assert row["company_name"] == "Umutara Labs"
+        assert row["role_title"] == "Senior Backend Engineer"
+
+        # Empty update is rejected.
+        empty = client.put(f"{API}/cover-letters/{letter_id}", headers=_auth(token), json={})
+        assert empty.status_code == 422
+        assert _json(empty)["code"] == "NOTHING_TO_UPDATE"
+
     def test_letter_quota_exhaustion(self, client, fresh_user):
         token = fresh_user()["token"]
         for _ in range(RI_FREE_LIMITS["cover_letter"]):

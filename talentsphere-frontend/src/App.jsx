@@ -14,6 +14,11 @@ import CareerApplicationDetail from './pages/career/ApplicationDetail';
 import CareerSaved from './pages/career/Saved';
 import CareerDocuments from './pages/career/Documents';
 import CareerDocumentDetail from './pages/career/DocumentDetail';
+import ResumeIntelligenceWorkspace from './pages/career/resume-intelligence/ResumeIntelligenceWorkspace';
+import CvBuilderPage from './pages/career/resume-intelligence/CvBuilderPage';
+import MatchReportPage from './pages/career/resume-intelligence/MatchReportPage';
+import OptimizationStudioPage from './pages/career/resume-intelligence/OptimizationStudioPage';
+import CoverLetterPage from './pages/career/resume-intelligence/CoverLetterPage';
 import CareerProfile from './pages/career/CareerProfile';
 import CareerDevelopment from './pages/career/Development';
 import CareerNotifications from './pages/career/Notifications';
@@ -200,6 +205,13 @@ function App() {
             <Route path="saved" element={<CareerSaved />} />
             <Route path="documents" element={<CareerDocuments />} />
             <Route path="documents/:id" element={<CareerDocumentDetail />} />
+            {/* Resume Intelligence tools are reachable from the CV & documents
+                library and the Career Agent; they share the same career shell. */}
+            <Route path="resume-intelligence" element={<ResumeIntelligenceWorkspace />} />
+            <Route path="resume-intelligence/cv/:id" element={<CvBuilderPage />} />
+            <Route path="resume-intelligence/match/:id" element={<MatchReportPage />} />
+            <Route path="resume-intelligence/optimize/:id" element={<OptimizationStudioPage />} />
+            <Route path="resume-intelligence/cover-letter/:id" element={<CoverLetterPage />} />
             <Route path="profile" element={<CareerProfile />} />
             <Route path="development" element={<CareerDevelopment />} />
             <Route path="notifications" element={<CareerNotifications />} />

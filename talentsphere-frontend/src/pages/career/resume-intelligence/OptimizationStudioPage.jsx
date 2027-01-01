@@ -34,6 +34,7 @@ export default function OptimizationStudioPage() {
     match_report_id: search.get('match') || '',
   });
   const [manual, setManual] = useState({ section: 'summary', instruction: '', replacement: '' });
+  const [opportunityNote, setOpportunityNote] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -53,6 +54,29 @@ export default function OptimizationStudioPage() {
     finally { setLoading(false); }
   };
   useEffect(() => { load(); }, [id]); // eslint-disable-line
+
+  // Deep link from an opportunity page: ?opportunity=job&opportunity_ref=123
+  const oppKind = search.get('opportunity');
+  const oppRef = search.get('opportunity_ref') || search.get('ref');
+  useEffect(() => {
+    if (!isNew || !oppRef) return undefined;
+    let active = true;
+    (async () => {
+      try {
+        const snap = await resumeIntelligenceService.createJobSnapshot({
+          source_type: 'OPPORTUNITY',
+          opportunity_kind: oppKind || 'job',
+          opportunity_ref_id: Number(oppRef),
+        });
+        const s = snap?.snapshot || snap;
+        if (active && s?.id) {
+          setForm((f) => (f.job_snapshot_id ? f : { ...f, job_snapshot_id: String(s.id) }));
+          setOpportunityNote(s);
+        }
+      } catch { /* non-fatal: the user can pick a job manually */ }
+    })();
+    return () => { active = false; };
+  }, [isNew, oppRef, oppKind]);
 
   const refresh = async () => {
     if (isNew) return;
@@ -108,7 +132,6 @@ export default function OptimizationStudioPage() {
     if (!manual.replacement.trim()) { toast.error('Enter the replacement text.'); return; }
     setBusy('manual');
     try {
-      const sectionType = manual.section === 'headline' ? 'header_field' : manual.section;
       const payload = manual.section === 'headline'
         ? { edit: { target: { kind: 'header_field', field: 'professional_title' }, text: manual.replacement } }
         : {
@@ -162,6 +185,12 @@ export default function OptimizationStudioPage() {
           <p>Review every suggestion before it is applied. Accepted changes create a new version and never overwrite the original silently.</p>
         </div>
         <div className="ri-card" style={{ marginTop: 16, maxWidth: 860 }}>
+          {opportunityNote && (
+            <div className="ri-info" style={{ marginBottom: 12 }}>
+              Linked to your TalentSphere opportunity: <strong>{opportunityNote.title || opportunityNote.opportunity_title || `#${oppRef}`}</strong>
+              {opportunityNote.company ? ` at ${opportunityNote.company}` : ''}. The job description was saved from the listing.
+            </div>
+          )}
           <form className="ri-stack" onSubmit={create}>
             <div className="ri-field"><label>CV document</label><select className="ri-select" value={form.resume_document_id} onChange={(e)=>setForm({...form,resume_document_id:e.target.value})}><option value="">Select a CV…</option>{docs.map(d=><option key={d.id} value={d.id}>{d.title || d.name || `CV #${d.id}`}</option>)}</select></div>
             <div className="ri-field"><label>Job description</label><select className="ri-select" value={form.job_snapshot_id} onChange={(e)=>setForm({...form,job_snapshot_id:e.target.value})}><option value="">Select a job…</option>{jobs.map(j=><option key={j.id} value={j.id}>{j.title || 'Untitled role'}{(j.company_name || j.company) ? ` — ${j.company_name || j.company}` : ''}</option>)}</select></div>

@@ -916,8 +916,8 @@ def optimization_commit(current_user, session_id: int):
         "mode": result.get("mode"),
         "session": payload,
         "links": {
-            "builder": f"/career/resume-intelligence/builder/{document['id']}",
-            "documents": "/career/resume-intelligence/documents",
+            "builder": f"/career/resume-intelligence/cv/{document['id']}",
+            "documents": "/career/documents",
             "optimize": f"/career/resume-intelligence/optimize/{session.id}",
         },
     }), 201
@@ -1556,16 +1556,38 @@ def cover_letter_update(current_user, document_id: int):
     get_owned_cover_letter(current_user.id, document_id)
     data = _body()
     content = data.get("content")
-    if not isinstance(content, dict):
-        raise RouteError("Content must be a cover letter content object.", code="INVALID_CONTENT", status=422)
-    result = update_cover_letter_content(
-        current_user,
-        document_id,
-        content,
-        note=data.get("note") or data.get("change_note"),
-        save_version_now=_as_bool(data.get("save_version"), True),
+    has_attrs = any(
+        key in data
+        for key in ("title", "status", "template_key", "accent_color", "metadata", "job_snapshot_id", "clear_job_snapshot")
     )
-    return jsonify({"success": True, **result})
+    if content is None and not has_attrs:
+        raise RouteError("Content or document attributes are required.", code="NOTHING_TO_UPDATE", status=422)
+    if content is not None and not isinstance(content, dict):
+        raise RouteError("Content must be a cover letter content object.", code="INVALID_CONTENT", status=422)
+    result = None
+    if content is not None:
+        result = update_cover_letter_content(
+            current_user,
+            document_id,
+            content,
+            note=data.get("note") or data.get("change_note"),
+            save_version_now=_as_bool(data.get("save_version"), True),
+        )
+    document = get_owned_cover_letter(current_user.id, document_id)
+    attrs = {k: v for k, v in data.items() if k not in ("content", "note", "change_note", "save_version")}
+    if any(key in attrs for key in ("title", "status", "template_key", "accent_color", "metadata", "job_snapshot_id", "clear_job_snapshot")):
+        document = _apply_document_attributes(document, attrs)
+    document = get_owned_cover_letter(current_user.id, document_id)
+    versions = list_versions(document)
+    payload = {
+        "success": True,
+        "document": document.to_dict(include_content=True),
+        "versions": [item.to_dict(include_content=False) for item in versions],
+        "ats": ats_check_document(document),
+    }
+    if result and result.get("version") is not None:
+        payload["version"] = result["version"]
+    return jsonify(payload)
 
 
 # ---------------------------------------------------------------------------

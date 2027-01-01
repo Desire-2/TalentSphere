@@ -110,7 +110,7 @@ function OpportunityCard({ job, hasPackage }) {
         <p>Your documents, match insight and cover letter stay tied to this role.</p>
       </div>
       <div className="cs-opportunity-actions">
-        <Link className="cs-btn cs-btn--primary" to={`/jobseeker/career-agent/new?source=platform${job?.platform_job_id ? `&job_id=${job.platform_job_id}` : ''}`}>
+        <Link className="cs-btn cs-btn--primary" to={`/career/career-agent/new?source=platform${job?.platform_job_id ? `&job_id=${job.platform_job_id}` : ''}`}>
           {hasPackage ? 'Prepare documents for this role' : 'Start documents for this role'} <ArrowRight size={16} />
         </Link>
         <Link className="cs-btn cs-btn--quiet" to={`/jobs/${job?.platform_job_id || ''}`}>View job posting</Link>
@@ -126,21 +126,21 @@ function EntryPoints() {
       icon: BriefcaseBusiness,
       title: 'Target an AfriTech opportunity',
       body: 'Pick a role from the job board and tailor every line to it.',
-      to: '/jobseeker/career-agent/new?source=platform',
+      to: '/career/career-agent/new?source=platform',
     },
     {
       key: 'pasted',
       icon: ClipboardPaste,
       title: 'Paste a job description',
       body: 'Use a role you found anywhere else — we only need the text.',
-      to: '/jobseeker/career-agent/new?source=pasted',
+      to: '/career/career-agent/new?source=pasted',
     },
     {
       key: 'general',
       icon: FolderOpen,
       title: 'Create general documents',
       body: 'A solid CV and cover letter without a specific target role.',
-      to: '/jobseeker/career-agent/new?source=general',
+      to: '/career/career-agent/new?source=general',
     },
   ];
   return (
@@ -208,8 +208,8 @@ function ContinuePanel({ activePackage, exporting, onExport, openingId, onOpen }
         })}
       </div>
       <div className="cs-card-actions">
-        <Link className="cs-btn cs-btn--text" to="/jobseeker/career-agent/documents">All documents <ArrowRight size={15} /></Link>
-        <Link className="cs-btn cs-btn--quiet" to="/jobseeker/career-agent/new"><Plus size={15} /> New package</Link>
+        <Link className="cs-btn cs-btn--text" to="/career/career-agent/documents">All documents <ArrowRight size={15} /></Link>
+        <Link className="cs-btn cs-btn--quiet" to="/career/career-agent/new"><Plus size={15} /> New package</Link>
       </div>
     </section>
   );
@@ -242,8 +242,8 @@ function AllowancePanel({ usage }) {
       )}
       {usage?.reason && <p className="cs-note cs-note--warn"><AlertTriangle size={15} /><span>{usage.reason}</span></p>}
       <div className="cs-card-actions">
-        <Link className="cs-btn cs-btn--quiet" to="/jobseeker/career-agent/plan">View plans</Link>
-        {canGenerate === false && <Link className="cs-btn cs-btn--primary" to="/jobseeker/career-agent/plan">Upgrade</Link>}
+        <Link className="cs-btn cs-btn--quiet" to="/career/career-agent/plan">View plans</Link>
+        {canGenerate === false && <Link className="cs-btn cs-btn--primary" to="/career/career-agent/plan">Upgrade</Link>}
       </div>
     </section>
   );
@@ -284,7 +284,7 @@ export function Dashboard() {
 
   const openDocument = useCallback((docId) => {
     setOpeningId(docId);
-    navigate(`/jobseeker/career-agent/document/${docId}`);
+    navigate(`/career/career-agent/document/${docId}`);
   }, [navigate]);
 
   const exportDocument = async (docId, format, title) => {
@@ -339,7 +339,7 @@ export function Dashboard() {
         </div>
         <div className="cs-masthead-actions">
           <Link className="cs-btn cs-btn--quiet" to="/jobs">Browse jobs</Link>
-          <Link className="cs-btn cs-btn--primary" to="/jobseeker/career-agent/new"><Plus size={16} /> New document</Link>
+          <Link className="cs-btn cs-btn--primary" to="/career/career-agent/new"><Plus size={16} /> New document</Link>
         </div>
       </header>
 

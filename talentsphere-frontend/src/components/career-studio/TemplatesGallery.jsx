@@ -17,7 +17,7 @@ export function TemplatesGallery() {
           <p>Pick a design when you prepare a package. Every design renders both your CV and your cover letter.</p>
         </div>
         <div className="cs-page-head-actions">
-          <Link className="cs-btn cs-btn--primary" to="/jobseeker/career-agent/new"><ArrowRight size={15} /> Start a package</Link>
+          <Link className="cs-btn cs-btn--primary" to="/career/career-agent/new"><ArrowRight size={15} /> Start a package</Link>
         </div>
       </header>
 
@@ -38,10 +38,10 @@ export function TemplatesGallery() {
               <p>{item.description || item.hint}</p>
             </div>
             <div className="cs-gallery-actions">
-              <Link className="cs-btn cs-btn--quiet" to={`/jobseeker/career-agent/new?source=general&template=${item.key}`}>
+              <Link className="cs-btn cs-btn--quiet" to={`/career/career-agent/new?source=general&template=${item.key}`}>
                 <FileText size={14} /> Use for general
               </Link>
-              <Link className="cs-btn cs-btn--primary" to={`/jobseeker/career-agent/new?source=platform&template=${item.key}`}>
+              <Link className="cs-btn cs-btn--primary" to={`/career/career-agent/new?source=platform&template=${item.key}`}>
                 Use this design <ArrowRight size={14} />
               </Link>
             </div>

@@ -108,6 +108,9 @@ coverage/
 # pnpm-lock.yaml
 # runtime artifacts
 backend/instance/
+# Private per-user career document storage (PrivateCareerFileStore). These are
+# runtime uploads/extracted files, never source; they must not be committed.
+backend/private_career_files/
 
 # browser QA output (snapshots, console logs, recordings). Playwright CLI
 # output can contain credentials, so it never belongs in the repository.

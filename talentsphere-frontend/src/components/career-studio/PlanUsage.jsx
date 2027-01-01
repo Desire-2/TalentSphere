@@ -155,8 +155,8 @@ export function PlanUsage() {
             )}
 
             <div className="cs-card-actions">
-              <Link className="cs-btn cs-btn--quiet" to="/jobseeker/career-agent">Back to studio</Link>
-              {canGenerate === false && <Link className="cs-btn cs-btn--primary" to="/jobseeker/career-agent/new">Try a new package <ArrowRight size={15} /></Link>}
+              <Link className="cs-btn cs-btn--quiet" to="/career/career-agent">Back to studio</Link>
+              {canGenerate === false && <Link className="cs-btn cs-btn--primary" to="/career/career-agent/new">Try a new package <ArrowRight size={15} /></Link>}
             </div>
           </section>
 

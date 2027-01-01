@@ -285,6 +285,7 @@ function SidebarContent({ onNavigate, onCloseMobile, user, logout, navigation, c
 const PAGE_TITLES = [
   ['/career/agent', 'AI career agent'],
   ['/career/applications', 'Applications'],
+  ['/career/resume-intelligence', 'CV & documents'],
   ['/career/documents', 'CV & documents'],
   ['/career/development', 'Career development'],
   ['/career/notifications', 'Notifications'],

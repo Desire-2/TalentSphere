@@ -465,6 +465,124 @@ def _build_prompt(user, text, intent, tool_result, history):
     )
 
 
+def _resume_intelligence_turn(user, conversation, text, user_message):
+    """Route resume/cover-letter commands to the Resume Intelligence Engine.
+
+    Returns a complete handle_message-shaped response when the message is a
+    Resume Intelligence intent, otherwise None so the legacy agent continues.
+    """
+    try:
+        from src.services.resume_intelligence.agent import (
+            ResumeAgentService,
+            detect_intent as detect_ri_intent,
+        )
+    except Exception:
+        return None
+    try:
+        has_context = ResumeAgentService.has_context(user.id, conversation)
+        rie_intent = detect_ri_intent(text, has_rie_context=has_context)
+    except Exception:
+        return None
+    if not rie_intent:
+        return None
+    try:
+        outcome = ResumeAgentService.handle(user, conversation, text, intent=rie_intent)
+    except Exception as exc:
+        payload = {
+            'intent': rie_intent,
+            'workspace': {
+                'type': 'resume_context_required',
+                'title': 'Resume Intelligence — temporarily unavailable',
+                'data': {'missing': [], 'message': 'Resume Intelligence is temporarily unavailable.'},
+            },
+            'criteria_version': 'v1.0',
+            'features': 'resume_intelligence',
+        }
+        reply = 'I could not complete that resume request right now. Please try again.'
+        run = AgentRun(
+            user_id=user.id,
+            conversation_id=conversation.id,
+            task_type=rie_intent,
+            status='failed',
+            provider='afritech-rules',
+            model='resume-intelligence',
+            metadata_json=json_dump({'error': f'{type(exc).__name__}: {exc}'}),
+        )
+        db.session.add(run)
+        db.session.flush()
+        assistant_message = ConversationMessage(
+            conversation_id=conversation.id,
+            role='assistant',
+            content=reply,
+            payload=json_dump(payload),
+            model=run.model,
+        )
+        db.session.add(assistant_message)
+        db.session.commit()
+        return {
+            'user_message': user_message.to_dict(),
+            'message': assistant_message.to_dict(),
+            'workspace': payload['workspace'],
+            'action': None,
+            'provider': run.provider,
+            'status': run.status,
+            'intent': rie_intent,
+            'context': None,
+            'section_filter': None,
+            'features': 'resume_intelligence',
+        }
+
+    reply = outcome.get('reply') or ''
+    payload = dict(outcome.get('payload') or {})
+    payload['intent'] = rie_intent
+    payload['workspace'] = outcome.get('workspace')
+    run = AgentRun(
+        user_id=user.id,
+        conversation_id=conversation.id,
+        task_type=rie_intent,
+        status=outcome.get('status') or 'fallback',
+        provider=outcome.get('provider') or 'afritech-rules',
+        model=outcome.get('model') or 'resume-intelligence',
+        metadata_json=json_dump({
+            'engine_version': (outcome.get('payload') or {}).get('engine_version'),
+            'latency_ms': outcome.get('latency_ms'),
+        }),
+    )
+    db.session.add(run)
+    db.session.flush()
+    assistant_message = ConversationMessage(
+        conversation_id=conversation.id,
+        role='assistant',
+        content=reply,
+        payload=json_dump(payload),
+        model=run.model,
+    )
+    db.session.add(assistant_message)
+    db.session.commit()
+
+    conversation.last_message_at = assistant_message.created_at
+    if conversation.title in (None, '', 'New conversation'):
+        conversation.title = text[:80]
+    _set_context(conversation, {
+        'last_intent': rie_intent,
+        'last_workspace': (outcome.get('workspace') or {}).get('type'),
+    })
+    db.session.commit()
+
+    return {
+        'user_message': user_message.to_dict(),
+        'message': assistant_message.to_dict(),
+        'workspace': outcome.get('workspace'),
+        'action': None,
+        'provider': run.provider,
+        'status': run.status,
+        'intent': rie_intent,
+        'context': outcome.get('context'),
+        'section_filter': outcome.get('section_filter'),
+        'features': 'resume_intelligence',
+    }
+
+
 def handle_message(user, conversation, text):
     text = (text or '').strip()
     if not text:
@@ -475,6 +593,10 @@ def handle_message(user, conversation, text):
     user_message = ConversationMessage(conversation_id=conversation.id, role='user', content=text)
     db.session.add(user_message)
     db.session.commit()
+
+    rie_result = _resume_intelligence_turn(user, conversation, text, user_message)
+    if rie_result is not None:
+        return rie_result
 
     intent = _detect_intent(text)
     history = conversation.messages.order_by(ConversationMessage.created_at.asc()).all()

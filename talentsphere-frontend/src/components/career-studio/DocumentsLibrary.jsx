@@ -58,7 +58,7 @@ export function DocumentsLibrary() {
 
   const openDocument = (docId) => {
     setOpeningId(docId);
-    navigate(`/jobseeker/career-agent/document/${docId}`);
+    navigate(`/career/career-agent/document/${docId}`);
   };
 
   const exportDocument = async (docId, format, title) => {
@@ -84,7 +84,7 @@ export function DocumentsLibrary() {
           <button type="button" className="cs-btn cs-btn--quiet" onClick={() => refresh()} disabled={loading}>
             <RefreshCw size={15} className={loading ? 'cs-spin' : ''} /> Refresh
           </button>
-          <Link className="cs-btn cs-btn--primary" to="/jobseeker/career-agent/new"><Sparkles size={15} /> New package</Link>
+          <Link className="cs-btn cs-btn--primary" to="/career/career-agent/new"><Sparkles size={15} /> New package</Link>
         </div>
       </header>
 
@@ -97,7 +97,7 @@ export function DocumentsLibrary() {
           icon={FileText}
           title="No documents yet"
           body="Prepare your first package and your CV and cover letter will appear here."
-          action={<Link className="cs-btn cs-btn--primary" to="/jobseeker/career-agent/new">Create documents <ArrowRight size={15} /></Link>}
+          action={<Link className="cs-btn cs-btn--primary" to="/career/career-agent/new">Create documents <ArrowRight size={15} /></Link>}
         />
       ) : (
         <>

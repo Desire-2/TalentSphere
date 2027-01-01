@@ -56,8 +56,13 @@ export default function MatchReportPage() {
   const [form, setForm] = useState({
     resume_document_id: search.get('resume') || '',
     job_snapshot_id: search.get('job') || '',
-    job_opportunity_id: '',
   });
+  const [opportunityNote, setOpportunityNote] = useState(null);
+
+  // Deep link from an opportunity page: ?opportunity=job&opportunity_ref=123&title=...
+  // Creates (or reuses) the job snapshot for that opportunity and preselects it.
+  const oppKind = search.get('opportunity');
+  const oppRef = search.get('opportunity_ref') || search.get('ref');
 
   const load = async () => {
     setLoading(true);
@@ -81,22 +86,35 @@ export default function MatchReportPage() {
 
   useEffect(() => { load(); }, [id]); // eslint-disable-line
 
+  useEffect(() => {
+    if (!isNew || !oppRef) return undefined;
+    let active = true;
+    (async () => {
+      try {
+        const snap = await resumeIntelligenceService.createJobSnapshot({
+          source_type: 'OPPORTUNITY',
+          opportunity_kind: oppKind || 'job',
+          opportunity_ref_id: Number(oppRef),
+        });
+        const s = snap?.snapshot || snap;
+        if (active && s?.id) {
+          setForm((f) => (f.job_snapshot_id ? f : { ...f, job_snapshot_id: String(s.id) }));
+          setOpportunityNote(s);
+        }
+      } catch { /* non-fatal: the user can pick a job manually */ }
+    })();
+    return () => { active = false; };
+  }, [isNew, oppRef, oppKind]);
+
   const run = async (e) => {
     e?.preventDefault();
-    if (!form.resume_document_id || (!form.job_snapshot_id && !form.job_opportunity_id)) {
+    if (!form.resume_document_id || !form.job_snapshot_id) {
       toast.error('Select a CV and a job description.');
       return;
     }
     setRunning(true);
     try {
-      const payload = { document_id: Number(form.resume_document_id), weights };
-      if (form.job_snapshot_id) payload.job_snapshot_id = Number(form.job_snapshot_id);
-      if (form.job_opportunity_id) {
-        const snap = await resumeIntelligenceService.createJobSnapshot({
-          opportunity_kind: 'job', opportunity_ref_id: Number(form.job_opportunity_id), source_type: 'OPPORTUNITY',
-        });
-        payload.job_snapshot_id = (snap?.snapshot || snap)?.id;
-      }
+      const payload = { document_id: Number(form.resume_document_id), job_snapshot_id: Number(form.job_snapshot_id), weights };
       const res = await resumeIntelligenceService.createMatch(payload);
       const m = normalizeMatchResponse(res);
       toast.success('Match report ready.');
@@ -121,6 +139,12 @@ export default function MatchReportPage() {
         <div className="ri-card" style={{ marginTop: 16, maxWidth: 860 }}>
           <h2 className="ri-card-title">Run a match</h2>
           <p className="ri-card-sub">Pick the CV and job description to compare.</p>
+          {opportunityNote && (
+            <div className="ri-info" style={{ marginTop: 12 }}>
+              Linked to your TalentSphere opportunity: <strong>{opportunityNote.title || opportunityNote.opportunity_title || `#${oppRef}`}</strong>
+              {opportunityNote.company ? ` at ${opportunityNote.company}` : ''}. The job description was saved from the listing.
+            </div>
+          )}
           <form className="ri-stack" style={{ marginTop: 16 }} onSubmit={run}>
             <div className="ri-field">
               <label>CV document</label>

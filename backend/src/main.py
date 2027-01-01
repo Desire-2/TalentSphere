@@ -70,7 +70,21 @@ from src.routes.career_applications import applications_v2_bp
 from src.routes.career_agent_platform import agent_bp
 from src.routes.opportunity_management import opportunity_management_bp
 from src.routes.career_agent import career_agent_bp
+from src.routes.resume_intelligence import resume_intelligence_bp
 from src.routes.ai import ai_bp
+# Register Resume Intelligence Engine models before db.create_all() runs.
+from src.models.resume_intelligence import (  # noqa: F401
+    ResumeUpload,
+    ResumeJobSnapshot,
+    ResumeDocument,
+    ResumeDocumentVersion,
+    ResumeMatchReport,
+    ResumeOptimizationSession,
+    ResumeOptimizationProposal,
+    ResumeAgentContext,
+    ResumeUsage,
+    ensure_resume_intelligence_tables,
+)
 
 # Import optimized components
 from src.routes.optimized_api import optimized_api_bp
@@ -254,6 +268,7 @@ app.register_blueprint(share_bp, url_prefix='/api')
 app.register_blueprint(scholarship_share_bp, url_prefix='/api')
 app.register_blueprint(scholarship_bp, url_prefix='/api')
 app.register_blueprint(career_agent_bp, url_prefix='/api/career-agent')
+app.register_blueprint(resume_intelligence_bp)
 app.register_blueprint(ai_bp, url_prefix='/api/ai')
 from src.routes.career_agent import limiter as career_limiter
 career_limiter.init_app(app)  # Bind per-user Career Agent rate limiter
@@ -301,6 +316,7 @@ def health_check():
                     db.create_all()
                     from src.models.career_agent import ensure_career_agent_indexes
                     ensure_career_agent_indexes()
+                    ensure_resume_intelligence_tables()
                 health_check._db_initialized = True
                 print("✅ Database tables created successfully (lazy initialization)")
             except Exception as e:
@@ -343,6 +359,7 @@ def initialize_database():
             db.create_all()
             from src.models.career_agent import ensure_career_agent_indexes
             ensure_career_agent_indexes()
+            ensure_resume_intelligence_tables()
         return {'status': 'success', 'message': 'Database tables created successfully'}, 200
     except Exception as e:
         return {'status': 'error', 'message': f'Database initialization failed: {str(e)}'}, 500
@@ -376,6 +393,7 @@ def init_database():
             db.create_all()
             from src.models.career_agent import ensure_career_agent_indexes
             ensure_career_agent_indexes()
+            ensure_resume_intelligence_tables()
         print("✅ Database tables created successfully")
         return True
     except Exception as e:

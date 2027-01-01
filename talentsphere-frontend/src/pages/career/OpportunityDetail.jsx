@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle, ArrowLeft, ArrowUpRight, Building2, CalendarClock, CheckCircle2,
-  Clock3, ExternalLink, FileText, Flag, MapPin, MessageSquareText, PenLine, Send, Wallet,
+  Clock3, ExternalLink, FileText, Flag, Mail, MapPin, MessageSquareText, PenLine,
+  ScanSearch, Send, Wand2, Wallet,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import ReactMarkdown from 'react-markdown';
@@ -811,6 +812,31 @@ export default function OpportunityDetail() {
                 </button>
               </div>
               <p className="mt-3 text-[13px] leading-6 text-[#6E7785]">Documents are generated only from facts in your profile. Drafts are never submitted.</p>
+
+              <div className="mt-5 border-t border-[#E8E5DF] pt-4">
+                <p className="text-[13px] font-semibold uppercase tracking-[0.1em] text-[#5D6B7E]">Resume Intelligence</p>
+                <div className="mt-3 space-y-2.5">
+                  <Link
+                    to={`/career/resume-intelligence/match/new?opportunity=${encodeURIComponent(kind)}&opportunity_ref=${refId}&title=${encodeURIComponent(item.title || '')}`}
+                    className="career-btn career-btn-outline career-btn-sm w-full !py-2.5 !text-[14px]"
+                  >
+                    <ScanSearch size={15} />Match my CV to this role
+                  </Link>
+                  <Link
+                    to={`/career/resume-intelligence/optimize/new?opportunity=${encodeURIComponent(kind)}&opportunity_ref=${refId}&title=${encodeURIComponent(item.title || '')}`}
+                    className="career-btn career-btn-outline career-btn-sm w-full !py-2.5 !text-[14px]"
+                  >
+                    <Wand2 size={15} />Optimize my CV for this role
+                  </Link>
+                  <Link
+                    to={`/career/resume-intelligence/cover-letter/new?opportunity=${encodeURIComponent(kind)}&opportunity_ref=${refId}&title=${encodeURIComponent(item.title || '')}`}
+                    className="career-btn career-btn-outline career-btn-sm w-full !py-2.5 !text-[14px]"
+                  >
+                    <Mail size={15} />Cover letter for this role
+                  </Link>
+                </div>
+                <p className="mt-3 text-[13px] leading-6 text-[#6E7785]">The listing is saved as a job description snapshot. Scores are TalentSphere estimates, not employer ATS results.</p>
+              </div>
             </section>
           )}
 

@@ -175,6 +175,10 @@ class ResumeDocument(db.Model):
 
     def to_summary(self):
         """Metadata-only payload used by the workspace library."""
+        metadata = self.get_metadata()
+        sources = metadata.get("sources") if isinstance(metadata.get("sources"), dict) else {}
+        company = sources.get("company") or metadata.get("company") or ""
+        role = sources.get("job_title") or metadata.get("role") or ""
         return {
             "id": self.id,
             "document_type": self.document_type,
@@ -189,7 +193,10 @@ class ResumeDocument(db.Model):
             "template_key": self.template_key,
             "accent_color": self.accent_color,
             "current_version_number": self.current_version_number,
-            "metadata": self.get_metadata(),
+            "company_name": company or None,
+            "role_title": role or None,
+            "hiring_manager": metadata.get("hiring_manager") or None,
+            "metadata": metadata,
             "deleted_at": _iso(self.deleted_at),
             "created_at": _iso(self.created_at),
             "updated_at": _iso(self.updated_at),

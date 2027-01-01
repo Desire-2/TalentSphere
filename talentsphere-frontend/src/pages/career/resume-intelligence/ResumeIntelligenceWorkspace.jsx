@@ -56,11 +56,12 @@ export default function ResumeIntelligenceWorkspace() {
 
   const stats = useMemo(() => {
     const w = workspace || {};
+    const counts = w.counts || {};
     return [
-      { label: 'CVs & versions', value: (w.documents || []).length, note: 'Original, optimized, tailored', icon: FileText },
-      { label: 'Match reports', value: (w.matches || []).length, note: 'Explainable ATS-style scores', icon: BarChart3 },
-      { label: 'Optimizations', value: (w.optimizations || []).length, note: 'Reviewable suggestion sessions', icon: Wand2 },
-      { label: 'Cover letters', value: (w.cover_letters || []).length, note: 'Grounded, editable drafts', icon: Mail },
+      { label: 'CVs & versions', value: counts.resumes ?? (w.documents || []).filter((d) => d.document_type !== 'COVER_LETTER').length, note: 'Original, optimized, tailored', icon: FileText },
+      { label: 'Match reports', value: counts.match_reports ?? (w.matches || []).length, note: 'Explainable ATS-style scores', icon: BarChart3 },
+      { label: 'Optimizations', value: counts.optimization_sessions ?? (w.optimizations || []).length, note: 'Reviewable suggestion sessions', icon: Wand2 },
+      { label: 'Cover letters', value: counts.cover_letters ?? (w.cover_letters || []).length, note: 'Grounded, editable drafts', icon: Mail },
     ];
   }, [workspace]);
 
@@ -95,6 +96,7 @@ export default function ResumeIntelligenceWorkspace() {
         company: jobForm.company_name,
         location: jobForm.location,
         raw_text: jobForm.raw_text,
+        source_url: jobForm.source_url,
         url: jobForm.source_url,
         source_type: jobForm.source_url && !jobForm.raw_text ? 'URL' : 'PASTED',
       };
@@ -130,7 +132,7 @@ export default function ResumeIntelligenceWorkspace() {
     try {
       const res = await resumeIntelligenceService.createDocument({
         title: 'New CV draft',
-        template_key: 'traditional',
+        template_key: 'ats_safe',
         status: 'ACTIVE',
         source: 'BLANK',
         document_type: 'RESUME',

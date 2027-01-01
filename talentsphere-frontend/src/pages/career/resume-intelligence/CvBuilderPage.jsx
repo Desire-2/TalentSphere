@@ -8,7 +8,7 @@ import '../../../styles/resume-intelligence.css';
 
 const emptyDoc = () => ({
   name: 'New CV',
-  template_key: 'traditional',
+  template_key: 'ats_safe',
   document_status: 'draft',
   structured_content: {
     personal: { full_name: '', headline: '', email: '', phone: '', location: '', linkedin: '', website: '' },
@@ -23,7 +23,6 @@ const emptyDoc = () => ({
 });
 
 function linesToList(text) { return String(text || '').split('\n').map(s => s.trim()).filter(Boolean); }
-function listToLines(arr) { return (arr || []).map((x) => (typeof x === 'string' ? x : (x?.name || x?.label || ''))).filter(Boolean).join('\n'); }
 
 function asArray(v) { return Array.isArray(v) ? v : (v ? [v] : []); }
 function bulletsToLines(bullets) { return asArray(bullets).map((b) => (typeof b === 'string' ? b : (b?.text || ''))).filter(Boolean); }
@@ -50,7 +49,7 @@ function backendToForm(content) {
     const sc = { ...base, ...content };
     sc.personal = { ...base.personal, ...(content.personal || {}) };
     sc.skills = Array.isArray(content.skills) ? content.skills.map(s => typeof s === 'string' ? s : (s?.name || s?.label || '')).filter(Boolean) : (typeof content.skills === 'string' ? linesToList(content.skills.replace(/,/g, '\n')) : []);
-    sc.experience = asArray(content.experience).length ? asArray(content.experience).map((e) => ({ title:'', company:'', location:'', start_date:'', end_date:'', bullets:[''], ...e, bullets: Array.isArray(e?.bullets) ? e.bullets.map(b=>typeof b==='string'?b:(b?.text||'')).filter(Boolean) : linesToList(String(e?.bullets||'')) })) : base.experience;
+    sc.experience = asArray(content.experience).length ? asArray(content.experience).map((e) => ({ title:'', company:'', location:'', start_date:'', end_date:'', ...e, bullets: Array.isArray(e?.bullets) ? e.bullets.map(b=>typeof b==='string'?b:(b?.text||'')).filter(Boolean) : linesToList(String(e?.bullets||'')) })) : base.experience;
     sc.education = asArray(content.education).length ? asArray(content.education).map((e) => ({ degree:'', institution:'', location:'', start_date:'', end_date:'', details:'', ...e })) : base.education;
     sc.projects = asArray(content.projects).map((p)=> typeof p==='string' ? {name:p, description:''} : ({name:p?.name||p?.title||'', description:p?.description||p?.text||''}));
     sc.certifications = asArray(content.certifications).map((c)=> typeof c==='string' ? c : (c?.name||c?.title||'')).filter(Boolean);

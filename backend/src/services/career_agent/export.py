@@ -54,9 +54,24 @@ def _paragraphs(value: str) -> str:
 class CareerDocumentRenderer:
     """One content model rendered consistently for browser-independent exports."""
 
+    @staticmethod
+    def _normalized_content(document_type: str, content: Dict[str, Any]) -> Dict[str, Any]:
+        """Defensively clean/merge stored content right before rendering.
+
+        Older documents (and AI output saved before the prompt hardening) may
+        still contain PDF artifact glyphs, concatenated metadata, duplicate
+        sections or duplicate roles. Rendering always works on a sanitised
+        copy so exports stay clean without mutating the stored document.
+        """
+        from src.services.resume_intelligence.parser import normalize_content
+
+        normalized = normalize_content(document_type, content)
+        return normalized if isinstance(normalized, dict) else {}
+
     def render(self, *, document_type: str, content: Dict[str, Any], settings: Dict[str, Any], title: str, format: str) -> RenderedCareerDocument:
         format = format.lower()
         base_name = _safe_filename(title)
+        content = self._normalized_content(document_type, content)
         if format == "txt":
             return RenderedCareerDocument(self._to_txt(document_type, content).encode("utf-8"), "text/plain; charset=utf-8", f"{base_name}.txt")
         if format == "pdf":
@@ -202,6 +217,7 @@ class CareerDocumentRenderer:
         return "\n".join(lines).strip() + "\n"
 
     def _html(self, document_type: str, content: Dict[str, Any], settings: Dict[str, Any]) -> str:
+        content = self._normalized_content(document_type, content)
         # Resolve through the registry: only registered designs render, and the
         # design used is the one stored in the document's settings.
         design = get_template(_text(settings.get("template_key") or settings.get("template")) or None)
@@ -212,20 +228,21 @@ class CareerDocumentRenderer:
         body_html = self._cover_html(content) if document_type == "COVER_LETTER" else self._cv_html(content)
         base_css = f"""@page {{ size: A4; margin: 12mm 14mm 14mm; @bottom-center {{ content: counter(page); color: #777; font-size: 8pt; }} }}
 * {{ box-sizing: border-box; }}
-body {{ color: #18212f; font-family: Arial, Helvetica, sans-serif; font-size: 10pt; line-height: 1.42; margin: 0; }}
+body {{ color: #18212f; font-family: "Liberation Sans", "DejaVu Sans", Arial, Helvetica, sans-serif; font-size: 10pt; line-height: 1.42; margin: 0; font-kerning: none; font-variant-ligatures: none; hyphens: none; overflow-wrap: break-word; word-wrap: break-word; }}
 .document {{ max-width: 182mm; margin: 0 auto; --doc-accent: {escape(accent, quote=True)}; }}
 .header {{ border-bottom: 2px solid var(--doc-accent); padding: 0 0 8px; margin-bottom: 11px; }}
 .name {{ font-size: 22pt; letter-spacing: -.4pt; font-weight: 700; color: #102a43; margin: 0; }}
 .role {{ color: var(--doc-accent); font-size: 10.5pt; font-weight: 600; margin-top: 2px; }}
-.contact {{ color: #52616b; font-size: 8.5pt; margin-top: 5px; }}
+.contact {{ color: #52616b; font-size: 8.5pt; margin-top: 5px; overflow-wrap: anywhere; }}
 .contact a {{ color: inherit; text-decoration: none; }}
-.section {{ break-inside: avoid; margin: 0 0 10px; }}
-.section-title {{ color: var(--doc-accent); font-size: 10.5pt; font-weight: 700; letter-spacing: .7pt; margin: 0 0 5px; padding-bottom: 2px; border-bottom: 1px solid #d8e1e7; text-transform: uppercase; }}
-.entry {{ break-inside: avoid; margin: 0 0 7px; }}
-.entry-head {{ display: flex; justify-content: space-between; gap: 12px; font-weight: 700; }}
+.section {{ margin: 0 0 10px; }}
+.section-title {{ color: var(--doc-accent); font-size: 10.5pt; font-weight: 700; letter-spacing: .7pt; margin: 0 0 5px; padding-bottom: 2px; border-bottom: 1px solid #d8e1e7; text-transform: uppercase; break-after: avoid; page-break-after: avoid; }}
+.entry {{ break-inside: avoid; page-break-inside: avoid; margin: 0 0 7px; }}
+.entry-head {{ display: block; margin: 0; font-weight: 700; break-after: avoid; page-break-after: avoid; }}
+.entry-title {{ display: block; font-weight: 700; }}
 .entry-sub {{ color: #3b4b5b; font-weight: 600; }}
-.entry-meta {{ color: #62717e; font-size: 8.7pt; white-space: nowrap; }}
-p {{ margin: 3px 0; }} ul {{ margin: 3px 0 0 15px; padding: 0; }} li {{ margin: 1.5px 0; }}
+.entry-meta {{ display: block; color: #62717e; font-size: 8.7pt; white-space: normal; margin-top: 1px; }}
+p {{ margin: 3px 0; }} ul {{ margin: 3px 0 0 15px; padding: 0; }} li {{ margin: 1.5px 0; overflow-wrap: anywhere; }}
 .cover {{ font-size: 10.5pt; line-height: 1.5; }} .recipient {{ margin-bottom: 13px; }} .subject {{ font-weight: 700; margin: 10px 0; }}
 .ats-safe .header {{ border-bottom-color: #34495e; }} .ats-safe .section-title {{ color: #222; }}
 """
@@ -250,11 +267,12 @@ p {{ margin: 3px 0; }} ul {{ margin: 3px 0 0 15px; padding: 0; }} li {{ margin: 
                 subheading = escape(_text(entry.get("subheading")))
                 dates = escape(_text(entry.get("dates")))
                 location = escape(_text(entry.get("location")))
-                head_left = "<span>" + heading + (f" <span class=\"entry-sub\">| {subheading}</span>" if subheading else "") + "</span>"
+                title_html = heading + (f" <span class=\"entry-sub\">| {subheading}</span>" if subheading else "")
+                head_left = f"<span class=\"entry-title\">{title_html}</span>"
                 head_right = " · ".join(item for item in (dates, location) if item)
                 text = _paragraphs(_text(entry.get("text")))
                 bullets = "".join(f"<li>{escape(_text(bullet.get('text')))}</li>" for bullet in entry.get("bullets", []) if _text(bullet.get("text")))
-                entries.append(f"<article class=\"entry\"><div class=\"entry-head\">{head_left}<span class=\"entry-meta\">{head_right}</span></div>{text}{f'<ul>{bullets}</ul>' if bullets else ''}</article>")
+                entries.append(f"<article class=\"entry\"><div class=\"entry-head\">{head_left}{f'<span class=\"entry-meta\">{head_right}</span>' if head_right else ''}</div>{text}{f'<ul>{bullets}</ul>' if bullets else ''}</article>")
             if entries:
                 pieces.append(f"<section class=\"section\"><h2 class=\"section-title\">{escape(_text(section.get('title')))}</h2>{''.join(entries)}</section>")
         return "".join(pieces)

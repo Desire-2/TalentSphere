@@ -53,7 +53,7 @@ _ATS_CSS = """
 """
 
 _EXECUTIVE_CSS = """
-.tpl-executive { font-family: Georgia, 'Times New Roman', Times, serif; --doc-accent: #1E3A5F; }
+.tpl-executive { font-family: Georgia, 'Liberation Serif', 'Times New Roman', Times, 'DejaVu Serif', serif; --doc-accent: #1E3A5F; }
 .tpl-executive .header { border-bottom: 1px solid #1E3A5F; box-shadow: 0 2px 0 -1px #1E3A5F; padding-bottom: 7px; }
 .tpl-executive .name { color: #14213d; font-weight: 700; letter-spacing: -.2pt; }
 .tpl-executive .role { color: #1E3A5F; font-style: italic; font-weight: 600; }
@@ -73,9 +73,9 @@ _GRADUATE_CSS = """
 _TECHNICAL_CSS = """
 .tpl-technical .header { border-bottom: 2px solid var(--doc-accent); }
 .tpl-technical .name { color: #0f172a; letter-spacing: -.3pt; }
-.tpl-technical .role { color: var(--doc-accent); font-family: 'Courier New', Courier, monospace; font-weight: 700; }
+.tpl-technical .role { color: var(--doc-accent); font-family: 'Courier New', 'Liberation Mono', 'DejaVu Sans Mono', Courier, monospace; font-weight: 700; }
 .tpl-technical .section-title { color: var(--doc-accent); border-bottom: none; border-left: 3px solid var(--doc-accent); padding: 0 0 0 7px; letter-spacing: .6pt; }
-.tpl-technical .entry-meta { font-family: 'Courier New', Courier, monospace; font-size: 8.4pt; color: #475569; }
+.tpl-technical .entry-meta { font-family: 'Courier New', 'Liberation Mono', 'DejaVu Sans Mono', Courier, monospace; font-size: 8.4pt; color: #475569; }
 .tpl-technical .entry-sub { color: #334155; }
 """
 
@@ -88,7 +88,7 @@ _NGO_CSS = """
 """
 
 _ACADEMIC_CSS = """
-.tpl-academic_research { font-family: Cambria, Georgia, 'Times New Roman', Times, serif; --doc-accent: #8A3346; }
+.tpl-academic_research { font-family: Cambria, Georgia, 'Liberation Serif', 'Times New Roman', Times, 'DejaVu Serif', serif; --doc-accent: #8A3346; }
 .tpl-academic_research .header { border-bottom: 1px solid #8A3346; }
 .tpl-academic_research .name { color: #3b1d26; font-weight: 600; }
 .tpl-academic_research .role { color: #8A3346; font-style: italic; font-weight: 600; }
@@ -98,7 +98,7 @@ _ACADEMIC_CSS = """
 """
 
 _MINIMAL_CSS = """
-.tpl-minimal { --doc-accent: #333333; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+.tpl-minimal { --doc-accent: #333333; font-family: 'Helvetica Neue', Helvetica, 'Liberation Sans', Arial, 'DejaVu Sans', sans-serif; }
 .tpl-minimal .header { border-bottom: 1px solid #cccccc; }
 .tpl-minimal .name { color: #111111; font-weight: 400; font-size: 17pt; letter-spacing: .16em; text-transform: uppercase; }
 .tpl-minimal .role { color: #555555; font-weight: 500; letter-spacing: .08em; }

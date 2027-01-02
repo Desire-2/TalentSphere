@@ -6,6 +6,21 @@ import json
 import re
 from typing import Any, Dict, Iterable, List, Mapping, Sequence
 
+from src.services.resume_intelligence.text import (
+    bullet_key,
+    bullets_are_duplicates,
+    canonical_section_title,
+    canonical_section_type,
+    entries_are_duplicates,
+    looks_like_location,
+    looks_like_location_fragment,
+    sanitize_text,
+    split_dates_meta,
+    split_location_meta,
+    split_text_fragments,
+    strip_dangling_month,
+)
+
 
 class SchemaValidationError(ValueError):
     """Raised when an AI or API payload cannot safely enter the pipeline."""
@@ -27,9 +42,7 @@ def json_object(value: Any, *, name: str = "payload") -> Dict[str, Any]:
 def clean_text(value: Any, *, maximum: int = 8000) -> str:
     if value is None:
         return ""
-    text = str(value).replace("\x00", " ").strip()
-    text = re.sub(r"\s+", " ", text)
-    return text[:maximum]
+    return sanitize_text(value)[:maximum]
 
 
 def clean_list(value: Any, *, maximum_items: int = 100, item_maximum: int = 500) -> List[str]:
@@ -145,6 +158,103 @@ def _validate_evidence_ids(value: Any, allowed_ids: set[str]) -> List[str]:
     return [item for item in clean_list(value, maximum_items=30, item_maximum=30) if item in allowed_ids]
 
 
+def _field_with_extras(value: Any, maximum: int, extras: List[str]) -> str:
+    fragments = split_text_fragments(value, split_newlines=False)
+    if not fragments:
+        return ""
+    extras.extend(fragments[1:])
+    return clean_text(fragments[0], maximum=maximum)
+
+
+def _merge_validated_entries(primary: Dict[str, Any], other: Dict[str, Any]) -> Dict[str, Any]:
+    merged = dict(primary)
+    for field in ("heading", "subheading", "dates", "location"):
+        left = merged.get(field) or ""
+        right = other.get(field) or ""
+        if not left and right:
+            merged[field] = right
+        elif right and len(right) > len(left):
+            left_norm, right_norm = left.casefold(), right.casefold()
+            if left_norm in right_norm or right_norm in left_norm:
+                merged[field] = right
+    left_text = merged.get("text") or ""
+    right_text = other.get("text") or ""
+    if not left_text and right_text:
+        merged["text"] = right_text
+    elif right_text and len(right_text) > len(left_text):
+        if not left_text or left_text.casefold() in right_text.casefold() or right_text.casefold() in left_text.casefold():
+            merged["text"] = right_text
+    bullets: List[Dict[str, Any]] = []
+    for bullet in list(merged.get("bullets") or []) + list(other.get("bullets") or []):
+        text = clean_text(bullet.get("text"), maximum=300)
+        if not text:
+            continue
+        match_index = next(
+            (index for index, existing in enumerate(bullets) if bullets_are_duplicates(existing.get("text"), text)),
+            None,
+        )
+        if match_index is None:
+            item = dict(bullet)
+            item["text"] = text
+            bullets.append(item)
+            if len(bullets) >= 6:
+                break
+        elif len(bullet_key(text)) > len(bullet_key(bullets[match_index].get("text") or "")):
+            bullets[match_index] = {**bullets[match_index], "text": text}
+    merged["bullets"] = bullets
+    merged["evidence_ids"] = list(dict.fromkeys(
+        list(merged.get("evidence_ids") or []) + list(other.get("evidence_ids") or [])
+    ))[:30]
+    return merged
+
+
+def _dedupe_validated_entries(entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    result: List[Dict[str, Any]] = []
+    for entry in entries:
+        match_index = next(
+            (index for index, existing in enumerate(result) if entries_are_duplicates(existing, entry)),
+            None,
+        )
+        if match_index is None:
+            result.append(entry)
+        else:
+            result[match_index] = _merge_validated_entries(result[match_index], entry)
+        if len(result) >= 30:
+            break
+    return result
+
+
+def _prefers_volunteer_section(entry: Mapping[str, Any]) -> bool:
+    heading = clean_text(entry.get("heading"), maximum=300).casefold()
+    return any(word in heading for word in ("volunteer", "commission", "community service"))
+
+
+def _dedupe_validated_experience_volunteer(sections: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    experience = next((section for section in sections if section.get("type") == "experience"), None)
+    volunteer = next((section for section in sections if section.get("type") == "volunteer"), None)
+    if not experience or not volunteer:
+        return sections
+    kept_experience: List[Dict[str, Any]] = []
+    volunteer_entries = list(volunteer.get("entries") or [])
+    for entry in experience.get("entries") or []:
+        match_index = next(
+            (index for index, existing in enumerate(volunteer_entries) if entries_are_duplicates(existing, entry)),
+            None,
+        )
+        if match_index is None:
+            kept_experience.append(entry)
+        elif _prefers_volunteer_section(entry):
+            volunteer_entries[match_index] = _merge_validated_entries(volunteer_entries[match_index], entry)
+        else:
+            removed = volunteer_entries.pop(match_index)
+            kept_experience.append(_merge_validated_entries(entry, removed))
+    experience["entries"] = kept_experience
+    volunteer["entries"] = volunteer_entries
+    if not volunteer_entries:
+        return [section for section in sections if section is not volunteer]
+    return sections
+
+
 def validate_document_content(value: Any, *, allowed_evidence_ids: Iterable[str], document_type: str) -> Dict[str, Any]:
     """Validate a structured editable document and require source citations."""
     raw = json_object(value, name=f"{document_type} content")
@@ -176,16 +286,20 @@ def validate_document_content(value: Any, *, allowed_evidence_ids: Iterable[str]
             "body": {"paragraphs": paragraphs, "closing": clean_text(body.get("closing"), maximum=500)},
         }
 
-    sections = []
+    merged_sections: List[Dict[str, Any]] = []
+    section_index: Dict[str, Dict[str, Any]] = {}
     raw_sections = raw.get("sections") if isinstance(raw.get("sections"), list) else []
-    for section in raw_sections[:10]:
+    for section in raw_sections[:30]:
         if not isinstance(section, Mapping):
             continue
-        section_type = clean_text(section.get("type"), maximum=60).lower().replace(" ", "_")
-        title = clean_text(section.get("title"), maximum=120)
-        if not section_type or not title:
+        title_fragments = split_text_fragments(section.get("title"), split_newlines=False)
+        raw_title = clean_text(title_fragments[0], maximum=120) if title_fragments else ""
+        raw_type = clean_text(section.get("type"), maximum=60)
+        if not raw_title and not raw_type:
             continue
-        entries = []
+        section_type = canonical_section_type(raw_type, raw_title, allow_custom=False)
+        title = canonical_section_title(section_type, raw_title)
+        entries: List[Dict[str, Any]] = []
         for entry in section.get("entries", [])[:30] if isinstance(section.get("entries"), list) else []:
             if not isinstance(entry, Mapping):
                 continue
@@ -193,30 +307,111 @@ def validate_document_content(value: Any, *, allowed_evidence_ids: Iterable[str]
             # Empty citation lists are never allowed for AI-generated entries.
             if not citations:
                 continue
-            bullets = []
-            for bullet in entry.get("bullets", [])[:6] if isinstance(entry.get("bullets"), list) else []:
-                if isinstance(bullet, Mapping):
-                    bullet_text = clean_text(bullet.get("text"), maximum=300)
-                    bullet_ids = _validate_evidence_ids(bullet.get("evidence_ids") or citations, allowed)
+            extra_bullets: List[str] = []
+            heading = _field_with_extras(entry.get("heading"), 300, extra_bullets)
+            subheading = strip_dangling_month(_field_with_extras(entry.get("subheading"), 300, extra_bullets))
+            raw_dates = _field_with_extras(entry.get("dates"), 300, extra_bullets)
+            location = _field_with_extras(entry.get("location"), 180, extra_bullets)
+            if location:
+                primary_location, embedded_location = split_location_meta(location)
+                if embedded_location:
+                    location = clean_text(embedded_location, maximum=180)
                 else:
-                    bullet_text = clean_text(bullet, maximum=300)
-                    bullet_ids = citations
-                if bullet_text and bullet_ids:
-                    bullets.append({"id": clean_text(getattr(bullet, "get", lambda *_: "")("id"), maximum=80), "text": bullet_text, "evidence_ids": bullet_ids})
+                    location = primary_location
+            dates, date_meta = split_dates_meta(raw_dates, max_dates=80, max_meta=300)
+            if date_meta:
+                if looks_like_location(date_meta):
+                    if not location:
+                        location = clean_text(date_meta, maximum=180)
+                    elif date_meta.casefold() not in location.casefold():
+                        location = clean_text(f"{location} · {date_meta}", maximum=180)
+                elif not subheading:
+                    subheading = clean_text(date_meta, maximum=300)
+                elif date_meta.casefold() not in subheading.casefold():
+                    subheading = clean_text(f"{subheading} · {date_meta}", maximum=300)
+            if heading and not subheading and "|" in heading:
+                left, _, right = heading.partition("|")
+                if left.strip() and right.strip() and len(left.strip()) <= 140 and len(right.strip()) <= 200:
+                    heading = clean_text(left, maximum=300)
+                    subheading = clean_text(right, maximum=300)
+            if subheading:
+                primary_subheading, embedded_location = split_location_meta(subheading)
+                if embedded_location:
+                    subheading = primary_subheading
+                    if not location:
+                        location = clean_text(embedded_location, maximum=180)
+            text_fragments = split_text_fragments(entry.get("text"), split_newlines=False)
+            if len(text_fragments) > 1:
+                extra_bullets.extend(text_fragments)
+                entry_text = ""
+            elif text_fragments:
+                entry_text = clean_text(text_fragments[0], maximum=480)
+            else:
+                entry_text = ""
+
+            bullets: List[Dict[str, Any]] = []
+
+            def add_bullet(candidate: Any, bullet_ids: List[str], bullet_id: Any = "") -> None:
+                nonlocal location
+                if len(bullets) >= 6:
+                    return
+                for fragment in split_text_fragments(candidate):
+                    if len(bullets) >= 6:
+                        break
+                    bullet_text = clean_text(fragment, maximum=300)
+                    if not bullet_text:
+                        continue
+                    if looks_like_location_fragment(bullet_text):
+                        if not location:
+                            location = clean_text(bullet_text, maximum=180)
+                        continue
+                    if not bullet_ids:
+                        continue
+                    suffix = f"-{len(bullets) + 1}" if bullets and bullet_id else ""
+                    bullets.append({
+                        "id": clean_text(f"{bullet_id}{suffix}" if bullet_id else "", maximum=80),
+                        "text": bullet_text,
+                        "evidence_ids": bullet_ids,
+                    })
+
+            raw_bullets = entry.get("bullets", []) if isinstance(entry.get("bullets"), list) else []
+            for bullet in raw_bullets[:20]:
+                if isinstance(bullet, Mapping):
+                    bullet_ids = _validate_evidence_ids(bullet.get("evidence_ids") or citations, allowed)
+                    bullet_id = clean_text(bullet.get("id"), maximum=70)
+                    add_bullet(bullet.get("text"), bullet_ids, bullet_id)
+                else:
+                    add_bullet(bullet, citations)
+            for fragment in extra_bullets:
+                add_bullet(fragment, citations)
             entry_data = {
                 "id": clean_text(entry.get("id"), maximum=80),
-                "heading": clean_text(entry.get("heading"), maximum=300),
-                "subheading": clean_text(entry.get("subheading"), maximum=300),
-                "dates": clean_text(entry.get("dates"), maximum=80),
-                "location": clean_text(entry.get("location"), maximum=180),
-                "text": clean_text(entry.get("text"), maximum=480),
+                "heading": heading,
+                "subheading": subheading,
+                "dates": dates,
+                "location": location,
+                "text": entry_text,
                 "bullets": bullets,
                 "evidence_ids": citations,
             }
             if entry_data["heading"] or entry_data["text"] or bullets:
                 entries.append(entry_data)
-        if entries:
-            sections.append({"id": clean_text(section.get("id"), maximum=80), "type": section_type, "title": title, "entries": entries})
+        if not entries:
+            continue
+        entries = _dedupe_validated_entries(entries)
+        existing = section_index.get(section_type)
+        if existing is None:
+            new_section = {
+                "id": clean_text(section.get("id"), maximum=80),
+                "type": section_type,
+                "title": title,
+                "entries": entries,
+            }
+            merged_sections.append(new_section)
+            section_index[section_type] = new_section
+        else:
+            existing["entries"] = _dedupe_validated_entries(existing["entries"] + entries)
+    sections = _dedupe_validated_experience_volunteer(merged_sections)[:6]
     if not sections:
         raise SchemaValidationError("CV content has no source-backed sections")
     return {"document_type": "CV", "header": safe_header, "sections": sections}

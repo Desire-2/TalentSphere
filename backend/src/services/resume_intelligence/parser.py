@@ -26,13 +26,24 @@ from src.services.career_agent.document_extraction import (
 
 from .taxonomy import HARD_SKILL_INDEX, SOFT_SKILL_INDEX, canonical_variants, HARD_SKILLS, SOFT_SKILLS
 from .text import (
+    bullet_key,
+    bullets_are_duplicates,
+    canonical_section_title,
+    canonical_section_type,
     clean_inline,
+    entries_are_duplicates,
     extract_email,
     extract_links,
     extract_location,
     extract_phone,
+    looks_like_location,
+    looks_like_location_fragment,
     normalize_phrase,
     parse_date_ranges,
+    split_dates_meta,
+    split_location_meta,
+    split_text_fragments,
+    strip_dangling_month,
     word_count,
 )
 
@@ -57,7 +68,9 @@ _HEADING_TYPES: Dict[str, Tuple[str, ...]] = {
     "summary": ("summary", "professional summary", "profile", "professional profile", "about", "about me",
                 "career objective", "objective", "personal statement", "executive summary", "professional overview"),
     "experience": ("experience", "work experience", "professional experience", "employment", "employment history",
-                   "work history", "career history", "relevant experience", "professional background"),
+                   "work history", "career history", "relevant experience", "professional background",
+                   "teaching experience", "facilitation experience", "teaching and facilitation experience",
+                   "community and field experience", "field experience", "internship experience", "internships"),
     "education": ("education", "academic background", "academic history", "educational background",
                   "qualifications", "academic qualifications", "education and training"),
     "technical_skills": ("technical skills", "skills & tools", "skills and tools", "technologies", "technical proficiencies"),
@@ -65,9 +78,11 @@ _HEADING_TYPES: Dict[str, Tuple[str, ...]] = {
     "skills": ("skills", "core skills", "core competencies", "key skills", "competencies", "skill set", "expertise"),
     "projects": ("projects", "personal projects", "selected projects", "key projects", "side projects", "portfolio"),
     "certifications": ("certifications", "certificates", "certification", "licenses", "licenses & certifications",
-                       "certifications & licenses", "training", "training and certifications"),
+                       "certifications & licenses", "certifications and licenses", "training",
+                       "training and certifications", "courses"),
     "languages": ("languages", "language skills"),
-    "volunteer": ("volunteer", "volunteering", "volunteer experience", "community involvement", "community service"),
+    "volunteer": ("volunteer", "volunteering", "volunteer experience", "community involvement", "community service",
+                  "community engagement", "community engagement and volunteer experience"),
     "publications": ("publications", "papers", "research", "research experience"),
     "memberships": ("memberships", "professional memberships", "affiliations", "professional affiliations", "associations"),
     "awards": ("awards", "honors", "honours", "awards & honors", "achievements", "accomplishments", "awards and honors"),
@@ -146,26 +161,235 @@ def _normalize_bullet(raw: Any) -> Optional[dict]:
         if raw.get("id"):
             bullet["id"] = clean_inline(raw.get("id"), max_length=80)
         if isinstance(raw.get("placeholders"), list):
-            bullet["placeholders"] = [clean_inline(item, max_length=300) for item in raw["placeholders"][:8] if clean_inline(item)]
+            bullet["placeholders"] = [
+                clean_inline(item, max_length=300)
+                for item in raw["placeholders"][:8]
+                if clean_inline(item)
+            ]
     return bullet
 
 
+def _dedupe_bullets(bullets: List[dict]) -> List[dict]:
+    result: List[dict] = []
+    for bullet in bullets:
+        if not isinstance(bullet, dict):
+            continue
+        text = clean_inline(bullet.get("text"), max_length=1500)
+        if not text:
+            continue
+        match_index = next(
+            (index for index, existing in enumerate(result) if bullets_are_duplicates(existing.get("text"), text)),
+            None,
+        )
+        if match_index is None:
+            item = dict(bullet)
+            item["text"] = text
+            result.append(item)
+            continue
+        existing = result[match_index]
+        # Keep the fuller version of the same bullet.
+        if len(bullet_key(text)) > len(bullet_key(existing.get("text") or "")):
+            existing["text"] = text
+    return result
+
+
+def _merge_entries(primary: dict, other: dict) -> dict:
+    merged = dict(primary)
+    for field in ("heading", "subheading", "dates", "location"):
+        left = merged.get(field) or ""
+        right = other.get(field) or ""
+        if not left and right:
+            merged[field] = right
+        elif right and len(right) > len(left):
+            left_norm = normalize_phrase(left)
+            right_norm = normalize_phrase(right)
+            if left_norm and (left_norm in right_norm or right_norm in left_norm):
+                merged[field] = right
+    left_text = merged.get("text") or ""
+    right_text = other.get("text") or ""
+    if not left_text and right_text:
+        merged["text"] = right_text
+    elif right_text and right_text != left_text:
+        left_norm = normalize_phrase(left_text)
+        right_norm = normalize_phrase(right_text)
+        if not left_norm or left_norm in right_norm:
+            merged["text"] = right_text
+        elif right_norm in left_norm:
+            pass
+        elif len(right_text) > len(left_text):
+            merged["text"] = right_text
+    bullets = list(merged.get("bullets") or [])
+    bullets.extend(other.get("bullets") or [])
+    merged["bullets"] = _dedupe_bullets(bullets)
+    placeholders = list(merged.get("placeholders") or [])
+    for item in other.get("placeholders") or []:
+        if item not in placeholders:
+            placeholders.append(item)
+    if placeholders:
+        merged["placeholders"] = placeholders[:8]
+    return merged
+
+
+def _dedupe_entries(entries: List[dict]) -> List[dict]:
+    result: List[dict] = []
+    for entry in entries:
+        match_index = None
+        for index, existing in enumerate(result):
+            if entries_are_duplicates(existing, entry):
+                match_index = index
+                break
+        if match_index is None:
+            result.append(entry)
+        else:
+            result[match_index] = _merge_entries(result[match_index], entry)
+    return result
+
+
+def _looks_like_location(value: str) -> bool:
+    return looks_like_location(value)
+
+
+def _split_primary_field(heading: str, subheading: str) -> Tuple[str, str]:
+    if heading and not subheading and (
+        "|" in heading or re.search(r"\s+(?:at|@)\s+|\s+[–—-]\s+", heading)
+    ):
+        left, right = _split_heading_company(heading)
+        if left and right and len(left) <= 140 and len(right) <= 200:
+            return clean_inline(left, max_length=300), clean_inline(right, max_length=300)
+    return heading, subheading
+
+
+def _remove_date_ranges(value: str) -> str:
+    ranges = parse_date_ranges(value)
+    if not ranges:
+        return clean_inline(value)
+    result = value
+    for item in reversed(ranges):
+        start, end = item["span"]
+        result = result[:start] + " " + result[end:]
+    return clean_inline(result.strip(" ·|,;:-–—"))
+
+
+def _extract_dates_from_field(value: str) -> Tuple[str, str]:
+    ranges = parse_date_ranges(value)
+    if not ranges:
+        return value, ""
+    remaining = _remove_date_ranges(value)
+    if not remaining:
+        return value, ""
+    primary, _ = split_dates_meta(value)
+    return remaining, primary
+
+
 def normalize_entry(raw: Any) -> Optional[dict]:
+    if isinstance(raw, str):
+        raw = {"text": raw}
     if not isinstance(raw, dict):
         return None
-    heading = clean_inline(raw.get("heading"), max_length=300)
-    subheading = clean_inline(raw.get("subheading"), max_length=300)
-    dates = clean_inline(raw.get("dates"), max_length=120)
-    location = clean_inline(raw.get("location"), max_length=160)
-    text = clean_inline(raw.get("text"), max_length=4000)
+    extra_bullets: List[str] = []
+
+    def take_field(key: str, limit: int) -> str:
+        fragments = split_text_fragments(raw.get(key), split_newlines=False)
+        if not fragments:
+            return ""
+        for fragment in fragments[1:]:
+            if len(fragment) > 1:
+                extra_bullets.append(fragment)
+        return clean_inline(fragments[0], max_length=limit)
+
+    heading = take_field("heading", 300)
+    subheading = strip_dangling_month(take_field("subheading", 300))
+    dates_raw = take_field("dates", 400)
+    location = take_field("location", 160)
+
+    dates, date_meta = split_dates_meta(dates_raw)
+    if date_meta:
+        if not subheading:
+            if _looks_like_location(date_meta):
+                location = location or clean_inline(date_meta, max_length=160)
+            else:
+                subheading = clean_inline(date_meta, max_length=300)
+        elif normalize_phrase(date_meta) not in normalize_phrase(subheading):
+            if _looks_like_location(date_meta):
+                if not location:
+                    location = clean_inline(date_meta, max_length=160)
+                elif normalize_phrase(date_meta) not in normalize_phrase(location):
+                    location = clean_inline(f"{location} · {date_meta}", max_length=160)
+            elif normalize_phrase(subheading) not in normalize_phrase(date_meta):
+                subheading = clean_inline(f"{subheading} · {date_meta}", max_length=300)
+
+    if not dates:
+        for field in ("heading", "subheading"):
+            current = heading if field == "heading" else subheading
+            extracted, remaining = _extract_dates_from_field(current)
+            if extracted:
+                dates = clean_inline(extracted, max_length=120)
+                if field == "heading":
+                    heading = clean_inline(remaining, max_length=300)
+                else:
+                    subheading = clean_inline(remaining, max_length=300)
+                break
+
+    heading, subheading = _split_primary_field(heading, subheading)
+    if subheading:
+        primary_subheading, subheading_location = split_location_meta(subheading)
+        if subheading_location and not location:
+            location = clean_inline(subheading_location, max_length=160)
+        if subheading_location:
+            subheading = primary_subheading
+
+    raw_text = raw.get("text")
+    text_val = ""
+    if raw_text is not None:
+        raw_text_str = str(raw_text)
+        leading_marker = bool(re.match(
+            r"^\s*(?:\(?\s*cid\s*:\s*\d+\s*\)?|[•●▪◦‣∙✓✔☑✅])", raw_text_str, re.I
+        ))
+        fragments = split_text_fragments(raw_text_str, split_newlines=False)
+        if leading_marker or len(fragments) > 1:
+            extra_bullets.extend(fragments)
+        elif fragments:
+            text_val = clean_inline(fragments[0], max_length=4000)
+
     bullets: List[dict] = []
     raw_bullets = raw.get("bullets")
+    raw_items: List[Any] = []
     if isinstance(raw_bullets, list):
-        for item in raw_bullets[:40]:
-            bullet = _normalize_bullet(item)
+        raw_items = raw_bullets[:60]
+    elif isinstance(raw_bullets, str):
+        raw_items = [raw_bullets]
+    for item in raw_items:
+        if isinstance(item, dict):
+            fragments = split_text_fragments(item.get("text"))
+            for fragment in fragments:
+                if looks_like_location_fragment(fragment):
+                    if not location:
+                        location = clean_inline(fragment, max_length=160)
+                    continue
+                bullet = _normalize_bullet({**item, "text": fragment})
+                if bullet:
+                    bullets.append(bullet)
+        else:
+            for fragment in split_text_fragments(item):
+                if looks_like_location_fragment(fragment):
+                    if not location:
+                        location = clean_inline(fragment, max_length=160)
+                    continue
+                bullet = _normalize_bullet(fragment)
+                if bullet:
+                    bullets.append(bullet)
+    for fragment in extra_bullets:
+        for piece in split_text_fragments(fragment):
+            if looks_like_location_fragment(piece):
+                if not location:
+                    location = clean_inline(piece, max_length=160)
+                continue
+            bullet = _normalize_bullet(piece)
             if bullet:
                 bullets.append(bullet)
-    if not any([heading, subheading, dates, location, text, bullets]):
+    bullets = _dedupe_bullets(bullets)
+
+    if not any([heading, subheading, dates, location, text_val, bullets]):
         return None
     entry = {
         "id": clean_inline(raw.get("id"), max_length=80) or new_id("e"),
@@ -173,22 +397,23 @@ def normalize_entry(raw: Any) -> Optional[dict]:
         "subheading": subheading,
         "dates": dates,
         "location": location,
-        "text": text,
+        "text": text_val,
         "bullets": bullets,
     }
     if isinstance(raw.get("placeholders"), list):
-        entry["placeholders"] = [clean_inline(item, max_length=300) for item in raw["placeholders"][:8] if clean_inline(item)]
+        entry["placeholders"] = [
+            clean_inline(item, max_length=300)
+            for item in raw["placeholders"][:8]
+            if clean_inline(item)
+        ]
     return entry
 
 
 def normalize_section(raw: Any) -> Optional[dict]:
     if not isinstance(raw, dict):
         return None
-    sec_type = clean_inline(raw.get("type"), max_length=40).lower().replace(" ", "_")
-    if not sec_type:
-        title_norm = normalize_phrase(raw.get("title") or "")
-        sec_type = _HEADING_LOOKUP.get(title_norm, "custom")
-    title = clean_inline(raw.get("title"), max_length=120) or RI_SECTION_DEFAULT_TITLES.get(sec_type, "Section")
+    sec_type = canonical_section_type(raw.get("type"), raw.get("title"), allow_custom=True)
+    title = canonical_section_title(sec_type, raw.get("title"))
     entries: List[dict] = []
     if isinstance(raw.get("entries"), list):
         for item in raw["entries"][:40]:
@@ -198,13 +423,11 @@ def normalize_section(raw: Any) -> Optional[dict]:
     # A section with neither entries nor text is allowed only if it was
     # explicitly created with a title (skeleton section); normalise text into
     # an entry so the renderer never loses content.
-    if not entries:
-        raw_text = clean_inline(raw.get("text"), max_length=6000)
-        if raw_text:
-            entries.append({
-                "id": new_id("e"), "heading": "", "subheading": "", "dates": "", "location": "",
-                "text": raw_text, "bullets": [],
-            })
+    if not entries and raw.get("text"):
+        entry = normalize_entry({"id": new_id("e"), "text": raw.get("text")})
+        if entry:
+            entries.append(entry)
+    entries = _dedupe_entries(entries)
     return {
         "id": clean_inline(raw.get("id"), max_length=80) or new_id("s"),
         "type": sec_type,
@@ -213,8 +436,52 @@ def normalize_section(raw: Any) -> Optional[dict]:
     }
 
 
+def _section_merge_key(section: dict) -> Tuple[str, str]:
+    if section.get("type") == "custom":
+        return "custom", normalize_phrase(section.get("title") or "")
+    return str(section.get("type") or ""), ""
+
+
+def _prefers_volunteer_section(entry: dict) -> bool:
+    heading = normalize_phrase(entry.get("heading") or "")
+    return any(word in heading for word in ("volunteer", "commission", "community service"))
+
+
+def _dedupe_experience_volunteer(sections: List[dict]) -> List[dict]:
+    """Merge the same role repeated in work experience and volunteering.
+
+    Teaching/facilitation/community/field sections collapse into ``experience``
+    while community-volunteer sections collapse into ``volunteer``. A role
+    copied into both canonical sections is kept once: volunteer-flavoured
+    titles stay under volunteering, everything else stays under experience.
+    """
+    experience = next((s for s in sections if s.get("type") == "experience"), None)
+    volunteer = next((s for s in sections if s.get("type") == "volunteer"), None)
+    if not experience or not volunteer:
+        return sections
+    kept_experience: List[dict] = []
+    volunteer_entries = list(volunteer.get("entries") or [])
+    for entry in experience.get("entries") or []:
+        match_index = next(
+            (i for i, existing in enumerate(volunteer_entries) if entries_are_duplicates(existing, entry)),
+            None,
+        )
+        if match_index is None:
+            kept_experience.append(entry)
+        elif _prefers_volunteer_section(entry):
+            volunteer_entries[match_index] = _merge_entries(volunteer_entries[match_index], entry)
+        else:
+            removed = volunteer_entries.pop(match_index)
+            kept_experience.append(_merge_entries(entry, removed))
+    experience["entries"] = kept_experience
+    volunteer["entries"] = volunteer_entries
+    if not volunteer_entries:
+        sections = [section for section in sections if section is not volunteer]
+    return sections
+
+
 def normalize_resume_content(raw: Any) -> dict:
-    """Coerce arbitrary input into the bounded CV content shape."""
+    """Coerce arbitrary input into the bounded, de-duplicated CV content shape."""
     content = empty_resume_content()
     if not isinstance(raw, dict):
         return content
@@ -224,9 +491,15 @@ def normalize_resume_content(raw: Any) -> dict:
     if isinstance(raw_sections, list):
         for item in raw_sections[:30]:
             section = normalize_section(item)
-            if section:
+            if not section:
+                continue
+            key = _section_merge_key(section)
+            existing = next((s for s in sections if _section_merge_key(s) == key), None)
+            if existing is None:
                 sections.append(section)
-    content["sections"] = sections
+            else:
+                existing["entries"] = _dedupe_entries(existing["entries"] + section["entries"])
+    content["sections"] = _dedupe_experience_volunteer(sections)
     if raw.get("document_type"):
         content["document_type"] = "CV"
     return content

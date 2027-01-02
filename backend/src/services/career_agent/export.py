@@ -270,9 +270,11 @@ p {{ margin: 3px 0; }} ul {{ margin: 3px 0 0 15px; padding: 0; }} li {{ margin: 
                 title_html = heading + (f" <span class=\"entry-sub\">| {subheading}</span>" if subheading else "")
                 head_left = f"<span class=\"entry-title\">{title_html}</span>"
                 head_right = " · ".join(item for item in (dates, location) if item)
+                meta_html = f"<span class=\"entry-meta\">{head_right}</span>" if head_right else ""
                 text = _paragraphs(_text(entry.get("text")))
                 bullets = "".join(f"<li>{escape(_text(bullet.get('text')))}</li>" for bullet in entry.get("bullets", []) if _text(bullet.get("text")))
-                entries.append(f"<article class=\"entry\"><div class=\"entry-head\">{head_left}{f'<span class=\"entry-meta\">{head_right}</span>' if head_right else ''}</div>{text}{f'<ul>{bullets}</ul>' if bullets else ''}</article>")
+                bullets_html = f"<ul>{bullets}</ul>" if bullets else ""
+                entries.append(f"<article class=\"entry\"><div class=\"entry-head\">{head_left}{meta_html}</div>{text}{bullets_html}</article>")
             if entries:
                 pieces.append(f"<section class=\"section\"><h2 class=\"section-title\">{escape(_text(section.get('title')))}</h2>{''.join(entries)}</section>")
         return "".join(pieces)
